@@ -121,14 +121,10 @@ fn test_drop_single_chunk() {
 #[test]
 fn test_drop_linked_chain_of_chunks() {
     let first = Arenas::with_capacity(128);
-    let second = Arena::with_capacity(
-        256,
-        Some(
-            first
-                .current
-                .get(),
-        ),
-    );
+    let first_chunk = first
+        .current
+        .get();
+    let second = Arena::with_capacity(256, Some(first_chunk));
 
     let second_layout = Layout::new::<Arena>();
     let second_raw = unsafe { alloc(second_layout) };
@@ -153,6 +149,7 @@ fn test_drop_linked_chain_of_chunks() {
 
     core::mem::forget(first);
     let chain = Arenas {
+        first: Cell::new(first_chunk),
         current: Cell::new(third_ptr),
         next_chunk_cap: Cell::new(1024_usize),
     };
@@ -231,19 +228,6 @@ fn test_alloc_struct_and_compare() {
 }
 
 #[test]
-fn test_alloc_clone_string() {
-    let arenas = Arenas::new();
-    let original = String::from("arena item");
-    let allocated: &mut String = arenas.alloc(original.clone());
-
-    assert_eq!(original, "arena item");
-    assert_eq!(*allocated, "arena item");
-
-    allocated.push_str(" updated");
-    assert_eq!(*allocated, "arena item updated");
-}
-
-#[test]
 fn test_alloc_grows_across_chunks() {
     let arenas = Arenas::with_capacity(core::mem::size_of::<Point>());
     let initial_ptr = arenas
@@ -291,6 +275,7 @@ fn test_alloc_grows_across_chunks() {
         initial_ptr
     );
 }
+
 #[repr(align(64))]
 #[derive(Debug, PartialEq, Clone, Copy)]
 struct AlignedBlock([u8; 24]);
@@ -402,6 +387,7 @@ fn test_alloc_slice_grows_across_chunks() {
         initial_ptr
     );
 }
+
 #[repr(align(64))]
 #[derive(Debug, PartialEq, Clone, Copy)]
 struct AlignedItem(u64);

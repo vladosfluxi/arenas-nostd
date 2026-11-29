@@ -32,8 +32,7 @@ pub struct Arena {
     cap: usize,
     ptr_buffer: *mut u8,
     layout: Layout,
-    pub prev: Option<NonNull<Arena>>,
-    // state: PhantomData<S>,
+    pub next: Option<NonNull<Arena>>,
 }
 
 impl Arena {
@@ -63,16 +62,16 @@ impl Arena {
         (total_needed, dest_addr)
     }
 
-    pub fn new(prev: Option<NonNull<Arena>>) -> Self {
-        Self::with_capacity(4096, prev)
+    pub fn new(next: Option<NonNull<Arena>>) -> Self {
+        Self::with_capacity(4096, next)
     }
 
-    pub fn with_capacity(cap: usize, prev: Option<NonNull<Arena>>) -> Self {
+    pub fn with_capacity(cap: usize, next: Option<NonNull<Arena>>) -> Self {
         let layout = Layout::array::<u8>(cap).unwrap();
-        Self::with_layout(layout, prev)
+        Self::with_layout(layout, next)
     }
 
-    pub fn with_layout(layout: Layout, prev: Option<NonNull<Arena>>) -> Self {
+    pub fn with_layout(layout: Layout, next: Option<NonNull<Arena>>) -> Self {
         let cap = layout.size();
         let raw_ptr = unsafe { alloc(layout) };
 
@@ -85,8 +84,7 @@ impl Arena {
             cap,
             ptr_buffer: raw_ptr,
             layout,
-            prev,
-            // state: PhantomData,
+            next,
         }
     }
 

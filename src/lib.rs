@@ -28,8 +28,7 @@ use core::mem;
 use core::cell::Cell;
 
 pub struct Arenas {
-    // pub first: Cell<NonNull<Arena>>,
-    // pub last: Cell<NonNull<Arena>>,
+    pub first: Cell<NonNull<Arena>>,
     pub current: Cell<NonNull<Arena>>,
     pub next_chunk_cap: Cell<usize>,
 }
@@ -62,8 +61,7 @@ impl Arenas {
         }
 
         Self {
-            // first: Cell::new(current),
-            // last: Cell::new(current),
+            first: Cell::new(current),
             current: Cell::new(current),
             next_chunk_cap: Cell::new(next_chunk_cap),
         }
@@ -165,59 +163,83 @@ impl Arenas {
                 .write(arena);
         }
 
+        unsafe {
+            self.current
+                .get()
+                .as_mut()
+                .next = Some(ptr)
+        }
+
         self.current
             .set(ptr);
 
-        // self.last
-        //     .set(ptr);
+        unsafe {
+            self.current
+                .get()
+                .as_mut()
+                .next = Some(
+                self.first
+                    .get(),
+            )
+        }
 
         self.next_chunk_cap
             .set(capacity.saturating_mul(2));
     }
 
     pub fn reset(&mut self) {
-        let mut current: &mut Arena = unsafe {
-            self.current
-                .get()
-                .as_mut()
-        };
+        let first_ptr: NonNull<Arena> = self
+            .first
+            .get();
+        let mut current_ptr = first_ptr;
 
         loop {
-            let next = current.prev;
-            current.reset();
+            let next_ptr = unsafe {
+                let chunk: &mut Arena = &mut *current_ptr.as_ptr();
+                chunk.reset();
+                chunk.next
+            };
 
-            match next {
-                Some(prev_ptr) => {
-                    current = unsafe {
-                        prev_ptr
-                            .cast::<Arena>()
-                            .as_mut()
-                    }
+            match next_ptr {
+                Some(next) if next.as_ptr() != first_ptr.as_ptr() => {
+                    current_ptr = next;
                 }
-
-                None => break,
+                _ => break,
             }
         }
 
         self.current
-            .set(NonNull::from(&mut *current))
+            .set(first_ptr);
     }
 }
 
 impl Drop for Arenas {
     fn drop(&mut self) {
-        let mut cur: Option<NonNull<Arena>> = Some(
-            self.current
-                .get(),
-        );
-        while let Some(node) = cur {
-            unsafe {
-                let ptr: *mut Arena = node.as_ptr();
-                let prev = (*ptr)
-                    .prev
-                    .map(|p| p.cast::<Arena>());
-                (*ptr).dealloc();
-                cur = prev;
+        let first_ptr: NonNull<Arena> = self
+            .first
+            .get();
+        let mut current_ptr = first_ptr;
+        let node_layout = Layout::new::<Arena>();
+
+        loop {
+            let next_ptr = unsafe {
+                let chunk: &mut Arena = &mut *current_ptr.as_ptr();
+                let next = chunk.next;
+                chunk.dealloc();
+                dealloc(
+                    current_ptr
+                        .as_ptr()
+                        .cast::<u8>(),
+                    node_layout,
+                );
+                next
+            };
+
+            match next_ptr {
+                Some(next) if next.as_ptr() != first_ptr.as_ptr() => {
+                    current_ptr = next;
+                }
+                _ => break,
             }
         }
     }
