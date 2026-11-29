@@ -5,10 +5,7 @@ use core::{
 };
 use rarena::{
     Arenas,
-    arena::{
-        Arena,
-        Init,
-    },
+    arena::Arena,
 };
 use std::alloc::{
     alloc,
@@ -133,9 +130,9 @@ fn test_drop_linked_chain_of_chunks() {
         ),
     );
 
-    let second_layout = Layout::new::<Arena<Init>>();
+    let second_layout = Layout::new::<Arena>();
     let second_raw = unsafe { alloc(second_layout) };
-    let second_ptr = NonNull::new(second_raw.cast::<Arena<Init>>())
+    let second_ptr = NonNull::new(second_raw.cast::<Arena>())
         .unwrap_or_else(|| handle_alloc_error(second_layout));
     unsafe {
         second_ptr
@@ -144,10 +141,10 @@ fn test_drop_linked_chain_of_chunks() {
     }
 
     let third = Arena::with_capacity(512, Some(second_ptr));
-    let third_layout = Layout::new::<Arena<Init>>();
+    let third_layout = Layout::new::<Arena>();
     let third_raw = unsafe { alloc(third_layout) };
-    let third_ptr = NonNull::new(third_raw.cast::<Arena<Init>>())
-        .unwrap_or_else(|| handle_alloc_error(third_layout));
+    let third_ptr =
+        NonNull::new(third_raw.cast::<Arena>()).unwrap_or_else(|| handle_alloc_error(third_layout));
     unsafe {
         third_ptr
             .as_ptr()

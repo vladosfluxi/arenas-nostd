@@ -27,19 +27,16 @@ use core_alloc::alloc::{
     handle_alloc_error,
 };
 
-pub struct Uninit;
-pub struct Init;
-
-pub struct Arena<S = Uninit> {
+pub struct Arena {
     offset: Cell<usize>,
     cap: usize,
     ptr_buffer: *mut u8,
     layout: Layout,
-    pub prev: Option<NonNull<Arena<Init>>>,
-    state: PhantomData<S>,
+    pub prev: Option<NonNull<Arena>>,
+    // state: PhantomData<S>,
 }
 
-impl Arena<Init> {
+impl Arena {
     pub fn get_capacity(&self) -> usize {
         self.cap
     }
@@ -49,6 +46,7 @@ impl Arena<Init> {
             .get()
     }
 
+    // #[inline]
     fn calculate_totalneeded_destaddr(&self, size: usize, align: usize) -> (usize, usize) {
         let current_offset = self
             .offset
@@ -65,16 +63,16 @@ impl Arena<Init> {
         (total_needed, dest_addr)
     }
 
-    pub fn new(prev: Option<NonNull<Arena<Init>>>) -> Self {
+    pub fn new(prev: Option<NonNull<Arena>>) -> Self {
         Self::with_capacity(4096, prev)
     }
 
-    pub fn with_capacity(cap: usize, prev: Option<NonNull<Arena<Init>>>) -> Self {
+    pub fn with_capacity(cap: usize, prev: Option<NonNull<Arena>>) -> Self {
         let layout = Layout::array::<u8>(cap).unwrap();
         Self::with_layout(layout, prev)
     }
 
-    pub fn with_layout(layout: Layout, prev: Option<NonNull<Arena<Init>>>) -> Self {
+    pub fn with_layout(layout: Layout, prev: Option<NonNull<Arena>>) -> Self {
         let cap = layout.size();
         let raw_ptr = unsafe { alloc(layout) };
 
@@ -88,7 +86,7 @@ impl Arena<Init> {
             ptr_buffer: raw_ptr,
             layout,
             prev,
-            state: PhantomData,
+            // state: PhantomData,
         }
     }
 
@@ -107,7 +105,7 @@ impl Arena<Init> {
 
         unsafe { slice::from_raw_parts_mut(dest_ptr, count) }
     }
-
+    #[inline]
     pub fn try_alloc(&self, size: usize, align: usize) -> Result<(), AllocError> {
         let cap = self.cap;
         let offset = self

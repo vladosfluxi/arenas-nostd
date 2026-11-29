@@ -2,7 +2,6 @@
 #![allow(unused_imports)]
 #![no_std]
 pub mod arena;
-pub mod boxed;
 
 extern crate alloc as core_alloc;
 
@@ -10,8 +9,6 @@ use crate::arena::{
     AllocError,
     AllocError::SizeOverflow,
     Arena,
-    Init,
-    Uninit,
 };
 
 use core_alloc::alloc::{
@@ -31,7 +28,9 @@ use core::mem;
 use core::cell::Cell;
 
 pub struct Arenas {
-    pub current: Cell<NonNull<Arena<Init>>>,
+    // pub first: Cell<NonNull<Arena>>,
+    // pub last: Cell<NonNull<Arena>>,
+    pub current: Cell<NonNull<Arena>>,
     pub next_chunk_cap: Cell<usize>,
 }
 
@@ -46,12 +45,12 @@ impl Arenas {
     }
 
     pub fn with_layout(layout: Layout) -> Self {
-        let arena = Arena::with_layout(layout, None);
-        let layout = Layout::new::<Arena<Init>>();
+        let mut arena = Arena::with_layout(layout, None);
+        let layout = Layout::new::<Arena>();
         let next_chunk_cap = arena.get_capacity() * 2;
 
         let raw = unsafe { alloc(layout) };
-        let current = match NonNull::new(raw.cast::<Arena<Init>>()) {
+        let current = match NonNull::new(raw.cast::<Arena>()) {
             Some(ptr) => ptr,
             None => handle_alloc_error(layout),
         };
@@ -63,6 +62,8 @@ impl Arenas {
         }
 
         Self {
+            // first: Cell::new(current),
+            // last: Cell::new(current),
             current: Cell::new(current),
             next_chunk_cap: Cell::new(next_chunk_cap),
         }
@@ -150,11 +151,11 @@ impl Arenas {
                     .get(),
             ),
         );
-        let layout = Layout::new::<Arena<Init>>();
+        let layout = Layout::new::<Arena>();
 
         let raw = unsafe { alloc(layout) };
 
-        let ptr = match NonNull::new(raw.cast::<Arena<Init>>()) {
+        let ptr = match NonNull::new(raw.cast::<Arena>()) {
             Some(ptr) => ptr,
             None => handle_alloc_error(layout),
         };
@@ -166,23 +167,55 @@ impl Arenas {
 
         self.current
             .set(ptr);
+
+        // self.last
+        //     .set(ptr);
+
         self.next_chunk_cap
             .set(capacity.saturating_mul(2));
+    }
+
+    pub fn reset(&mut self) {
+        let mut current: &mut Arena = unsafe {
+            self.current
+                .get()
+                .as_mut()
+        };
+
+        loop {
+            let next = current.prev;
+            current.reset();
+
+            match next {
+                Some(prev_ptr) => {
+                    current = unsafe {
+                        prev_ptr
+                            .cast::<Arena>()
+                            .as_mut()
+                    }
+                }
+
+                None => break,
+            }
+        }
+
+        self.current
+            .set(NonNull::from(&mut *current))
     }
 }
 
 impl Drop for Arenas {
     fn drop(&mut self) {
-        let mut cur: Option<NonNull<Arena<Init>>> = Some(
+        let mut cur: Option<NonNull<Arena>> = Some(
             self.current
                 .get(),
         );
         while let Some(node) = cur {
             unsafe {
-                let ptr: *mut Arena<Init> = node.as_ptr();
+                let ptr: *mut Arena = node.as_ptr();
                 let prev = (*ptr)
                     .prev
-                    .map(|p| p.cast::<Arena<Init>>());
+                    .map(|p| p.cast::<Arena>());
                 (*ptr).dealloc();
                 cur = prev;
             }
