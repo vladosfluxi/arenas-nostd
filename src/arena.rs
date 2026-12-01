@@ -30,9 +30,10 @@ use core_alloc::alloc::{
 pub struct Arena {
     offset: Cell<usize>,
     cap: usize,
-    ptr_buffer: *mut u8,
     layout: Layout,
     pub next: Option<NonNull<Arena>>,
+    ptr_buffer: *mut u8,
+    dirty: Cell<bool>,
 }
 
 impl Arena {
@@ -45,21 +46,30 @@ impl Arena {
             .get()
     }
 
-    // #[inline]
-    fn calculate_totalneeded_destaddr(&self, size: usize, align: usize) -> (usize, usize) {
-        let current_offset = self
-            .offset
-            .get();
+    pub fn calc_needed_cap(&self, size: usize, align: usize) -> usize {
+        let offset = self.get_offset();
+
         let current_addr = unsafe {
             self.ptr_buffer
-                .add(current_offset) as usize
+                .add(offset) as usize
         };
 
         let padding = (align - (current_addr % align)) % align;
-        let total_needed = padding + size;
 
-        let dest_addr = current_addr + padding;
-        (total_needed, dest_addr)
+        padding + size
+    }
+
+    fn calc_dest_addr(&self, size: usize, align: usize) -> usize {
+        let offset = self.get_offset();
+
+        let current_addr = unsafe {
+            self.ptr_buffer
+                .add(offset) as usize
+        };
+
+        let padding = (align - (current_addr % align)) % align;
+
+        current_addr + padding
     }
 
     pub fn new(next: Option<NonNull<Arena>>) -> Self {
@@ -85,6 +95,7 @@ impl Arena {
             ptr_buffer: raw_ptr,
             layout,
             next,
+            dirty: Cell::new(false),
         }
     }
 
@@ -94,7 +105,9 @@ impl Arena {
         let offset = self
             .offset
             .get();
-        let (total_needed, dest_addr) = self.calculate_totalneeded_destaddr(size, align);
+
+        let total_needed = self.calc_needed_cap(size, align);
+        let dest_addr = self.calc_dest_addr(size, align);
 
         let dest_ptr = dest_addr as *mut T;
 
@@ -110,7 +123,8 @@ impl Arena {
             .offset
             .get();
 
-        let (total_needed, _) = self.calculate_totalneeded_destaddr(size, align);
+        // let (total_needed, _) = self.calculate_totalneeded_destaddr(size, align);
+        let total_needed = self.calc_needed_cap(size, align);
 
         if total_needed + offset > cap {
             return Err(AllocError::OutOfMemory);
@@ -125,7 +139,8 @@ impl Arena {
         let current_offset = self
             .offset
             .get();
-        let (total_needed, dest_addr) = self.calculate_totalneeded_destaddr(size, align);
+        let total_needed = self.calc_needed_cap(size, align);
+        let dest_addr = self.calc_dest_addr(size, align);
         let dest_ptr = dest_addr as *mut T;
 
         unsafe {
@@ -149,6 +164,18 @@ impl Arena {
             .set(0);
     }
 
+    pub fn can_fit<T>(&self, size: usize, align: usize) -> bool {
+        let cap = self.cap;
+
+        let offset = self
+            .offset
+            .get();
+
+        let total_needed = self.calc_needed_cap(size, align);
+
+        total_needed + offset <= cap
+    }
+
     pub fn allocated_bytes(&self) -> usize {
         self.offset
             .get()
@@ -160,10 +187,19 @@ impl Arena {
                 .offset
                 .get()
     }
+
+    pub fn set_dirty(&self) {
+        self.dirty
+            .set(true);
+    }
+
+    pub fn is_dirty(&self) -> bool {
+        self.dirty
+            .get()
+    }
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AllocError {
-    // AllocErr,
     OutOfMemory,
     SizeOverflow,
 }
