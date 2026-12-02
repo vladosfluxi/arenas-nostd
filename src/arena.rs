@@ -123,7 +123,6 @@ impl Arena {
             .offset
             .get();
 
-        // let (total_needed, _) = self.calculate_totalneeded_destaddr(size, align);
         let total_needed = self.calc_needed_cap(size, align);
 
         if total_needed + offset > cap {
@@ -164,12 +163,9 @@ impl Arena {
             .set(0);
     }
 
-    pub fn can_fit<T>(&self, size: usize, align: usize) -> bool {
+    pub fn can_fit(&self, size: usize, align: usize) -> bool {
         let cap = self.cap;
-
-        let offset = self
-            .offset
-            .get();
+        let offset = self.get_offset();
 
         let total_needed = self.calc_needed_cap(size, align);
 

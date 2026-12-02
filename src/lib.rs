@@ -20,6 +20,7 @@ use core_alloc::alloc::{
 
 use core::{
     alloc::Layout,
+    fmt::Pointer,
     ptr::NonNull,
 };
 
@@ -30,7 +31,7 @@ use core::cell::Cell;
 pub struct Arenas {
     pub first: Cell<NonNull<Arena>>,
     pub current: Cell<NonNull<Arena>>,
-    pub next_chunk_cap: Cell<usize>,
+    pub next_cap: Cell<usize>,
 }
 
 impl Arenas {
@@ -46,7 +47,7 @@ impl Arenas {
     pub fn with_layout(layout: Layout) -> Self {
         let mut arena = Arena::with_layout(layout, None);
         let layout = Layout::new::<Arena>();
-        let next_chunk_cap = arena.get_capacity() * 2;
+        let next_cap = arena.get_capacity() * 2;
 
         let raw = unsafe { alloc(layout) };
         let current = match NonNull::new(raw.cast::<Arena>()) {
@@ -63,7 +64,7 @@ impl Arenas {
         Self {
             first: Cell::new(current),
             current: Cell::new(current),
-            next_chunk_cap: Cell::new(next_chunk_cap),
+            next_cap: Cell::new(next_cap),
         }
     }
 
@@ -76,26 +77,38 @@ impl Arenas {
                 .get()
                 .as_ref()
         };
-
-        if current
-            .try_alloc(size, align)
-            .is_err()
-        {
-            let cap = self
-                .next_chunk_cap
-                .get();
-            let next_size = Self::calculate_next_chunk_size(cap, size, align);
-
-            self.next_chunk_cap
-                .set(next_size);
-            self.add_arena();
+        if !current.can_fit(size, align) {
+            self.next_chunk(size, align);
 
             current = unsafe {
                 self.current
                     .get()
                     .as_ref()
             };
+            current.set_dirty();
         }
+
+        // if current
+        //     .try_alloc(size, align)
+        //     .is_err()
+        // {
+        //     let cap = self
+        //         .next_cap
+        //         .get();
+        //     let next_size = Self::calculate_next_chunk_size(cap, size, align);
+        //
+        //     self.next_cap
+        //         .set(next_size);
+        //     self.add_chunk();
+        //
+        //     current = unsafe {
+        //         self.current
+        //             .get()
+        //             .as_ref()
+        //     };
+        //
+        //     current.set_dirty();
+        // }
 
         current.alloc(value)
     }
@@ -115,32 +128,62 @@ impl Arenas {
         let size = mem::size_of::<T>() * count;
         let align = align_of::<T>();
 
-        if current
-            .try_alloc(size, align)
-            .is_err()
-        {
-            let cap = self
-                .next_chunk_cap
-                .get();
-            let next_size = Self::calculate_next_chunk_size(cap, size, align);
-
-            self.next_chunk_cap
-                .set(next_size);
-            self.add_arena();
+        if !current.can_fit(size, align) {
+            self.next_chunk(size, align);
 
             current = unsafe {
                 self.current
                     .get()
                     .as_ref()
             };
+            current.set_dirty();
         }
 
         current.alloc_slice(count)
     }
 
-    fn add_arena(&self) {
+    fn next_chunk(&self, size: usize, align: usize) {
+        let start = self
+            .current
+            .get();
+        let mut ptr = start;
+
+        loop {
+            let next_opt = unsafe {
+                ptr.as_ref()
+                    .next
+            };
+            match next_opt {
+                Some(next) if next.as_ptr() == start.as_ptr() => break,
+                Some(next) => {
+                    if unsafe {
+                        next.as_ref()
+                            .can_fit(size, align)
+                    } {
+                        self.current
+                            .set(next);
+                        return;
+                    }
+                    ptr = next;
+                }
+                None => break,
+            }
+        }
+
+        let cap = Self::calculate_next_chunk_size(
+            self.next_cap
+                .get(),
+            size,
+            align,
+        );
+        self.next_cap
+            .set(cap);
+        self.add_chunk();
+    }
+
+    fn add_chunk(&self) {
         let capacity = self
-            .next_chunk_cap
+            .next_cap
             .get();
         let arena = Arena::with_capacity(
             capacity,
@@ -183,7 +226,7 @@ impl Arenas {
             )
         }
 
-        self.next_chunk_cap
+        self.next_cap
             .set(capacity.saturating_mul(2));
     }
 

@@ -18,6 +18,14 @@ struct Point {
     y: i32,
 }
 
+#[repr(align(64))]
+#[derive(Debug, PartialEq, Clone, Copy)]
+struct AlignedBlock([u8; 24]);
+
+#[repr(align(64))]
+#[derive(Debug, PartialEq, Clone, Copy)]
+struct AlignedItem(u64);
+
 #[test]
 fn test_smt() {
     let _arenas = Arenas::new();
@@ -36,7 +44,7 @@ fn test_new_sets_current_and_doubles_capacity() {
     assert_ne!(current_ptr.as_ptr(), core::ptr::null_mut());
     assert_eq!(
         arenas
-            .next_chunk_cap
+            .next_cap
             .get(),
         expected_next_cap
     );
@@ -48,14 +56,14 @@ fn test_new_sets_current_and_doubles_capacity() {
     };
     assert_eq!(
         arenas
-            .next_chunk_cap
+            .next_cap
             .get(),
         stored_cap * 2
     );
 }
 
 #[test]
-fn test_with_capacity_sets_current_and_next_chunk_cap() {
+fn test_with_capacity_sets_current_and_next_cap() {
     let cap = 512;
     let base = Arena::with_capacity(cap, None);
     let expected_next_cap = base.get_capacity() * 2;
@@ -71,14 +79,14 @@ fn test_with_capacity_sets_current_and_next_chunk_cap() {
     );
     assert_eq!(
         arenas
-            .next_chunk_cap
+            .next_cap
             .get(),
         expected_next_cap
     );
 }
 
 #[test]
-fn test_with_layout_sets_current_and_next_chunk_cap() {
+fn test_with_layout_sets_current_and_next_cap() {
     let chunk_layout = Layout::from_size_align(1024, 16).unwrap();
     let base = Arena::with_layout(chunk_layout, None);
     let expected_next_cap = base.get_capacity() * 2;
@@ -94,7 +102,7 @@ fn test_with_layout_sets_current_and_next_chunk_cap() {
     );
     assert_eq!(
         arenas
-            .next_chunk_cap
+            .next_cap
             .get(),
         expected_next_cap
     );
@@ -151,7 +159,7 @@ fn test_drop_linked_chain_of_chunks() {
     let chain = Arenas {
         first: Cell::new(first_chunk),
         current: Cell::new(third_ptr),
-        next_chunk_cap: Cell::new(1024_usize),
+        next_cap: Cell::new(1024_usize),
     };
 
     drop(chain);
@@ -276,10 +284,6 @@ fn test_alloc_grows_across_chunks() {
     );
 }
 
-#[repr(align(64))]
-#[derive(Debug, PartialEq, Clone, Copy)]
-struct AlignedBlock([u8; 24]);
-
 #[test]
 fn test_alloc_slice_init_and_mutate() {
     let arenas = Arenas::with_capacity(128);
@@ -388,10 +392,6 @@ fn test_alloc_slice_grows_across_chunks() {
     );
 }
 
-#[repr(align(64))]
-#[derive(Debug, PartialEq, Clone, Copy)]
-struct AlignedItem(u64);
-
 #[test]
 fn test_alloc_array_primitives_and_mutate() {
     let arenas = Arenas::with_capacity(128);
@@ -470,6 +470,146 @@ fn test_alloc_array_grows_across_chunks() {
 
     for i in 0..20_i32 {
         let base = i * 4;
+        let arr: &mut [i32; 4] = arenas.alloc([base, base + 1, base + 2, base + 3]);
+        assert_eq!(*arr, [base, base + 1, base + 2, base + 3]);
+    }
+
+    assert_ne!(
+        arenas
+            .current
+            .get(),
+        initial_ptr
+    );
+}
+
+#[test]
+fn test_post_reset_rewinds_current_to_first() {
+    let mut arenas = Arenas::with_capacity(32);
+    let first_ptr = arenas
+        .first
+        .get();
+
+    for i in 0..20_i32 {
+        let _ = arenas.alloc([i, i + 1, i + 2, i + 3]);
+    }
+
+    assert_ne!(
+        arenas
+            .current
+            .get(),
+        first_ptr
+    );
+
+    arenas.reset();
+    assert_eq!(
+        arenas
+            .current
+            .get(),
+        first_ptr
+    );
+}
+
+#[test]
+fn test_post_reset_reuses_existing_chunks_without_growing() {
+    let mut arenas = Arenas::with_capacity(32);
+
+    for i in 0..20_i32 {
+        let _ = arenas.alloc([i, i + 1, i + 2, i + 3]);
+    }
+
+    arenas.reset();
+    let ptr_after_reset = arenas
+        .current
+        .get();
+
+    let n: &mut i32 = arenas.alloc(10_i32);
+    assert_eq!(*n, 10);
+    *n = 25;
+    assert_eq!(*n, 25);
+
+    let p1: &mut Point = arenas.alloc(Point {
+        x: 1,
+        y: 2,
+    });
+    let p2: &mut Point = arenas.alloc(Point {
+        x: -5,
+        y: 12,
+    });
+    assert_eq!(
+        *p1,
+        Point {
+            x: 1,
+            y: 2
+        }
+    );
+    assert_eq!(
+        *p2,
+        Point {
+            x: -5,
+            y: 12
+        }
+    );
+
+    assert_eq!(
+        arenas
+            .current
+            .get(),
+        ptr_after_reset
+    );
+}
+
+#[test]
+fn test_post_reset_slice_and_alignment() {
+    let mut arenas = Arenas::with_capacity(256);
+
+    for i in 0..16_i32 {
+        let _ = arenas.alloc([i, i + 1, i + 2, i + 3]);
+    }
+
+    arenas.reset();
+
+    let _byte = arenas.alloc(7_u8);
+    let slice: &mut [i32] = arenas.alloc_slice::<i32>(4);
+    assert_eq!(slice.len(), 4);
+
+    for (i, slot) in slice
+        .iter_mut()
+        .enumerate()
+    {
+        *slot = (i as i32 + 1) * 10;
+    }
+    assert_eq!(slice, &[10, 20, 30, 40]);
+
+    let block_slice: &mut [AlignedBlock] = arenas.alloc_slice::<AlignedBlock>(2);
+    assert_eq!(block_slice.len(), 2);
+    assert_eq!((block_slice.as_ptr() as usize) % core::mem::align_of::<AlignedBlock>(), 0);
+    block_slice[0] = AlignedBlock([1; 24]);
+    block_slice[1] = AlignedBlock([2; 24]);
+    assert_eq!(block_slice[0], AlignedBlock([1; 24]));
+    assert_eq!(block_slice[1], AlignedBlock([2; 24]));
+
+    let arr: &mut [AlignedItem; 2] = arenas.alloc([AlignedItem(10), AlignedItem(20)]);
+    assert_eq!((arr.as_ptr() as usize) % core::mem::align_of::<AlignedItem>(), 0);
+    assert_eq!(*arr, [AlignedItem(10), AlignedItem(20)]);
+}
+
+#[test]
+fn test_post_reset_grows_across_chunks_again() {
+    let mut arenas = Arenas::with_capacity(32);
+
+    for i in 0..20_i32 {
+        let base = i * 4;
+        let arr: &mut [i32; 4] = arenas.alloc([base, base + 1, base + 2, base + 3]);
+        assert_eq!(*arr, [base, base + 1, base + 2, base + 3]);
+    }
+
+    arenas.reset();
+    let initial_ptr = arenas
+        .current
+        .get();
+
+    for i in 0..20_i32 {
+        let base = i * 4 + 100;
         let arr: &mut [i32; 4] = arenas.alloc([base, base + 1, base + 2, base + 3]);
         assert_eq!(*arr, [base, base + 1, base + 2, base + 3]);
     }
