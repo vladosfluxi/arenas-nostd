@@ -3,7 +3,7 @@ use core::mem::{
     size_of,
 };
 
-use rarena::arena::Arena;
+use arenas_nostd::arena::Arena;
 
 #[test]
 fn test_init() {

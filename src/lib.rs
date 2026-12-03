@@ -62,7 +62,7 @@ impl Arenas {
         }
     }
 
-    pub fn alloc<'a, T>(&self, value: T) -> &'a mut T {
+    pub fn alloc<'a, T>(&'a self, value: T) -> &'a mut T {
         let size = mem::size_of::<T>();
         let align = mem::align_of::<T>();
 
@@ -90,7 +90,7 @@ impl Arenas {
         cap.max(worst_case)
     }
 
-    pub fn alloc_slice<'a, T>(&self, count: usize) -> &'a mut [T] {
+    pub fn alloc_slice<'a, T>(&'a self, count: usize) -> &'a mut [T] {
         let mut current = unsafe {
             self.current
                 .get()

@@ -1,11 +1,11 @@
+use arenas_nostd::{
+    Arenas,
+    arena::Arena,
+};
 use core::{
     alloc::Layout,
     cell::Cell,
     ptr::NonNull,
-};
-use rarena::{
-    Arenas,
-    arena::Arena,
 };
 use std::alloc::{
     alloc,
@@ -28,7 +28,11 @@ struct AlignedItem(u64);
 
 #[test]
 fn test_smt() {
-    let _arenas = Arenas::new();
+    let mut arena = Arenas::new();
+    let var = arena.alloc(8_i32);
+
+    arena.reset();
+    *var = 10;
 }
 
 #[test]
