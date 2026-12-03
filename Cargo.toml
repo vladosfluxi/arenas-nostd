@@ -2,6 +2,14 @@
 name = "rarena"
 version = "0.1.0"
 edition = "2024"
+description = "A no_std bump and chunked arena memory allocator in Rust."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/vladosfluxi/rarena"
+readme = "README.md"
+exclude = [
+    "benches/**",
+    "tests/**",
+]
 
 [dev-dependencies]
 criterion = "0.8.2"
@@ -13,3 +21,5 @@ harness = false
 [lints.clippy]
 needless_lifetimes = "allow"
 approx_constant = "allow"
+
+
