@@ -15,12 +15,10 @@ use core_alloc::alloc::{
     alloc,
     dealloc,
     handle_alloc_error,
-    realloc,
 };
 
 use core::{
     alloc::Layout,
-    fmt::Pointer,
     ptr::NonNull,
 };
 
@@ -87,28 +85,6 @@ impl Arenas {
             };
             current.set_dirty();
         }
-
-        // if current
-        //     .try_alloc(size, align)
-        //     .is_err()
-        // {
-        //     let cap = self
-        //         .next_cap
-        //         .get();
-        //     let next_size = Self::calculate_next_chunk_size(cap, size, align);
-        //
-        //     self.next_cap
-        //         .set(next_size);
-        //     self.add_chunk();
-        //
-        //     current = unsafe {
-        //         self.current
-        //             .get()
-        //             .as_ref()
-        //     };
-        //
-        //     current.set_dirty();
-        // }
 
         current.alloc(value)
     }
@@ -285,5 +261,11 @@ impl Drop for Arenas {
                 _ => break,
             }
         }
+    }
+}
+
+impl Default for Arenas {
+    fn default() -> Self {
+        Self::new()
     }
 }

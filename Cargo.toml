@@ -9,3 +9,7 @@ criterion = "0.8.2"
 [[bench]]
 name = "benches"
 harness = false
+
+[lints.clippy]
+needless_lifetimes = "allow"
+approx_constant = "allow"

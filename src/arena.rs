@@ -98,7 +98,7 @@ impl Arena {
             dirty: Cell::new(false),
         }
     }
-
+    #[allow(clippy::mut_from_ref)]
     pub fn alloc_slice<'a, T>(&'a self, count: usize) -> &'a mut [T] {
         let align = align_of::<T>();
         let size = size_of::<T>() * count;
@@ -132,6 +132,7 @@ impl Arena {
         Ok(())
     }
 
+    #[allow(clippy::mut_from_ref)]
     pub fn alloc<'a, T>(&'a self, value: T) -> &'a mut T {
         let size = size_of::<T>();
         let align = align_of::<T>();
