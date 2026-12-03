@@ -45,7 +45,6 @@ impl Arena {
         self.offset
             .get()
     }
-
     pub fn calc_needed_cap(&self, size: usize, align: usize) -> usize {
         let offset = self.get_offset();
 
@@ -58,7 +57,6 @@ impl Arena {
 
         padding + size
     }
-
     fn calc_dest_addr(&self, size: usize, align: usize) -> usize {
         let offset = self.get_offset();
 
@@ -116,21 +114,6 @@ impl Arena {
 
         unsafe { slice::from_raw_parts_mut(dest_ptr, count) }
     }
-    #[inline]
-    pub fn try_alloc(&self, size: usize, align: usize) -> Result<(), AllocError> {
-        let cap = self.cap;
-        let offset = self
-            .offset
-            .get();
-
-        let total_needed = self.calc_needed_cap(size, align);
-
-        if total_needed + offset > cap {
-            return Err(AllocError::OutOfMemory);
-        }
-
-        Ok(())
-    }
 
     #[allow(clippy::mut_from_ref)]
     pub fn alloc<'a, T>(&'a self, value: T) -> &'a mut T {
@@ -163,7 +146,7 @@ impl Arena {
         self.offset
             .set(0);
     }
-
+    #[inline]
     pub fn can_fit(&self, size: usize, align: usize) -> bool {
         let cap = self.cap;
         let offset = self.get_offset();
@@ -189,14 +172,9 @@ impl Arena {
         self.dirty
             .set(true);
     }
-
+    #[inline]
     pub fn is_dirty(&self) -> bool {
         self.dirty
             .get()
     }
-}
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AllocError {
-    OutOfMemory,
-    SizeOverflow,
 }

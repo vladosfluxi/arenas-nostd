@@ -3,10 +3,7 @@ use core::mem::{
     size_of,
 };
 
-use rarena::arena::{
-    AllocError,
-    Arena,
-};
+use rarena::arena::Arena;
 
 #[test]
 fn test_init() {
@@ -101,13 +98,10 @@ fn test_complex_structs() {
 }
 
 #[test]
-fn test_out_of_memory_error() {
+fn test_can_fit() {
     let arena = Arena::with_capacity(4, None);
 
-    let result = arena.try_alloc(size_of::<u64>(), align_of::<u64>());
-
-    assert!(result.is_err());
-    assert_eq!(result.unwrap_err(), AllocError::OutOfMemory);
+    assert!(!arena.can_fit(size_of::<u64>(), align_of::<u64>()));
 }
 
 #[test]

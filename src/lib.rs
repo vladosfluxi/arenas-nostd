@@ -5,11 +5,7 @@ pub mod arena;
 
 extern crate alloc as core_alloc;
 
-use crate::arena::{
-    AllocError,
-    AllocError::SizeOverflow,
-    Arena,
-};
+use crate::arena::Arena;
 
 use core_alloc::alloc::{
     alloc,
@@ -130,7 +126,6 @@ impl Arenas {
                     .next
             };
             match next_opt {
-                Some(next) if next.as_ptr() == start.as_ptr() => break,
                 Some(next) => {
                     if unsafe {
                         next.as_ref()
@@ -196,10 +191,7 @@ impl Arenas {
             self.current
                 .get()
                 .as_mut()
-                .next = Some(
-                self.first
-                    .get(),
-            )
+                .next = None
         }
 
         self.next_cap
@@ -220,10 +212,10 @@ impl Arenas {
             };
 
             match next_ptr {
-                Some(next) if next.as_ptr() != first_ptr.as_ptr() => {
+                Some(next) => {
                     current_ptr = next;
                 }
-                _ => break,
+                None => break,
             }
         }
 
@@ -255,10 +247,10 @@ impl Drop for Arenas {
             };
 
             match next_ptr {
-                Some(next) if next.as_ptr() != first_ptr.as_ptr() => {
+                Some(next) => {
                     current_ptr = next;
                 }
-                _ => break,
+                None => break,
             }
         }
     }
