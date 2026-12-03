@@ -3,13 +3,6 @@
 version = 4
 
 [[package]]
-name = "Arenas"
-version = "0.1.0"
-dependencies = [
- "criterion",
-]
-
-[[package]]
 name = "aho-corasick"
 version = "1.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -38,6 +31,13 @@ name = "anstyle"
 version = "1.0.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "940b3a0ca603d1eade50a4846a2afffd5ef57a9feac2c0e2ec2e14f9ead76000"
+
+[[package]]
+name = "arenas-nostd"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+]
 
 [[package]]
 name = "autocfg"

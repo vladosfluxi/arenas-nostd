@@ -1,5 +1,5 @@
 [package]
-name = "Arenas"
+name = "arenas-nostd"
 version = "0.1.0"
 edition = "2024"
 description = "A no_std bump and chunked arena memory allocator in Rust."
