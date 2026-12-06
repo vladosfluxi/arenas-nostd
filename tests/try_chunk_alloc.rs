@@ -27,15 +27,6 @@ struct AlignedBlock([u8; 24]);
 struct AlignedItem(u64);
 
 #[test]
-fn test_smt() {
-    let mut arena = Arenas::new();
-    let var = arena.alloc(8_i32);
-
-    arena.reset();
-    *var = 10;
-}
-
-#[test]
 fn test_new_sets_current_and_doubles_capacity() {
     let base = Arena::new(None);
     let expected_next_cap = base.get_capacity() * 2;

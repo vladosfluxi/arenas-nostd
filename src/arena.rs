@@ -50,7 +50,8 @@ impl Arena {
 
         let current_addr = unsafe {
             self.ptr_buffer
-                .add(offset) as usize
+                .add(offset)
+                .addr()
         };
 
         let padding = (align - (current_addr % align)) % align;
@@ -62,7 +63,8 @@ impl Arena {
 
         let current_addr = unsafe {
             self.ptr_buffer
-                .add(offset) as usize
+                .add(offset)
+                .addr()
         };
 
         let padding = (align - (current_addr % align)) % align;
@@ -107,10 +109,17 @@ impl Arena {
         let total_needed = self.calc_needed_cap(size, align);
         let dest_addr = self.calc_dest_addr(size, align);
 
-        let dest_ptr = dest_addr as *mut T;
+        let dest_ptr = self
+            .ptr_buffer
+            .with_addr(dest_addr)
+            .cast::<T>();
+
+        let new_offset = offset
+            .checked_add(total_needed)
+            .expect("Arena offset overflow");
 
         self.offset
-            .set(offset + total_needed);
+            .set(new_offset);
 
         unsafe { slice::from_raw_parts_mut(dest_ptr, count) }
     }
@@ -119,24 +128,34 @@ impl Arena {
     pub fn alloc<'a, T>(&'a self, value: T) -> &'a mut T {
         let size = size_of::<T>();
         let align = align_of::<T>();
-        let current_offset = self
+        let offset = self
             .offset
             .get();
         let total_needed = self.calc_needed_cap(size, align);
         let dest_addr = self.calc_dest_addr(size, align);
-        let dest_ptr = dest_addr as *mut T;
+
+        let dest_ptr = self
+            .ptr_buffer
+            .with_addr(dest_addr)
+            .cast::<T>();
+
+        let new_offset = offset
+            .checked_add(total_needed)
+            .expect("Arena offset overflow");
 
         unsafe {
             ptr::write(dest_ptr, value);
         }
 
         self.offset
-            .set(current_offset + total_needed);
+            .set(new_offset);
 
         unsafe { &mut *dest_ptr }
     }
+    pub fn test(&self) {
+    }
 
-    pub fn dealloc(&self) {
+    pub fn dealloc(&mut self) {
         unsafe {
             dealloc(self.ptr_buffer, self.layout);
         }
