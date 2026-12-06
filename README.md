@@ -1,4 +1,4 @@
-# rarena
+# arenas-nostd
 
 A bump and chunked arena allocator written in Rust (`no_std`-oriented).
 
