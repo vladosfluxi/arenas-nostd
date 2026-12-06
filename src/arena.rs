@@ -220,6 +220,12 @@ impl Arena {
             .get()
     }
 
+    pub fn chunk_fill_ratio(&self) -> f32 {
+        let offset = self.get_offset() as f32;
+        let cap = self.cap as f32;
+        offset / cap * 100.0
+    }
+
     pub fn remaining_capacity(&self) -> usize {
         self.cap
             - self

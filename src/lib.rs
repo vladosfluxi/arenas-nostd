@@ -262,6 +262,49 @@ impl Arenas {
         let worst_case = (align - 1).saturating_add(size);
         cap.max(worst_case)
     }
+
+    pub fn chunk_count(&self) -> usize {
+        let mut count: usize = 0;
+
+        let mut current = unsafe {
+            self.first
+                .get()
+                .as_ref()
+        };
+
+        loop {
+            count += 1;
+
+            match current.next {
+                Some(next) => current = unsafe { next.as_ref() },
+                None => break,
+            }
+        }
+        count
+    }
+
+    pub fn fill_ratio(&self) -> f32 {
+        let first = unsafe {
+            self.first
+                .get()
+                .as_ref()
+        };
+        let mut current = first;
+        let mut count: f32 = 0.0;
+        let mut sum: f32 = 0.0;
+
+        loop {
+            count += 1.0;
+            sum += current.chunk_fill_ratio();
+
+            match current.next {
+                Some(next) => current = unsafe { next.as_ref() },
+                None => break,
+            }
+        }
+
+        sum / count
+    }
 }
 
 //
