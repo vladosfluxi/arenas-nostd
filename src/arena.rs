@@ -37,41 +37,7 @@ pub struct Arena {
 }
 
 impl Arena {
-    pub fn get_capacity(&self) -> usize {
-        self.cap
-    }
-
-    pub fn get_offset(&self) -> usize {
-        self.offset
-            .get()
-    }
-    pub fn calc_needed_cap(&self, size: usize, align: usize) -> usize {
-        let offset = self.get_offset();
-
-        let current_addr = unsafe {
-            self.ptr_buffer
-                .add(offset)
-                .addr()
-        };
-
-        let padding = (align - (current_addr % align)) % align;
-
-        padding + size
-    }
-    fn calc_dest_addr(&self, size: usize, align: usize) -> usize {
-        let offset = self.get_offset();
-
-        let current_addr = unsafe {
-            self.ptr_buffer
-                .add(offset)
-                .addr()
-        };
-
-        let padding = (align - (current_addr % align)) % align;
-
-        current_addr + padding
-    }
-
+    // INITIALIZATION FUNCTIONS
     pub fn new(next: Option<NonNull<Arena>>) -> Self {
         Self::with_capacity(4096, next)
     }
@@ -98,6 +64,8 @@ impl Arena {
             dirty: Cell::new(false),
         }
     }
+
+    // ALLOCATION FUNCTIONS
     #[allow(clippy::mut_from_ref)]
     pub fn alloc_slice<'a, T>(&'a self, count: usize) -> &'a mut [T] {
         let align = align_of::<T>();
@@ -152,9 +120,30 @@ impl Arena {
 
         unsafe { &mut *dest_ptr }
     }
-    pub fn test(&self) {
+
+    pub fn alloc_layout<'a>(&'a self, layout: Layout) -> &'a mut [u8] {
+        let size = layout.size();
+        let align = layout.align();
+        let offset = self.get_offset();
+        let total_needed = self.calc_needed_cap(size, align);
+        let dest_addr = self.calc_dest_addr(size, align);
+
+        let dest_ptr = self
+            .ptr_buffer
+            .with_addr(dest_addr)
+            .cast::<u8>();
+
+        let new_offset = offset
+            .checked_add(total_needed)
+            .expect("Arena offset overflow");
+
+        self.offset
+            .set(new_offset);
+
+        unsafe { slice::from_raw_parts_mut(dest_ptr, size) }
     }
 
+    // RESET & DEALLOC FUNCTIONS
     pub fn dealloc(&mut self) {
         unsafe {
             dealloc(self.ptr_buffer, self.layout);
@@ -165,6 +154,7 @@ impl Arena {
         self.offset
             .set(0);
     }
+
     #[inline]
     pub fn can_fit(&self, size: usize, align: usize) -> bool {
         let cap = self.cap;
@@ -173,6 +163,56 @@ impl Arena {
         let total_needed = self.calc_needed_cap(size, align);
 
         total_needed + offset <= cap
+    }
+
+    // CRATE HELPER FUNCTIONS
+    pub fn set_dirty(&self) {
+        self.dirty
+            .set(true);
+    }
+
+    #[inline]
+    pub fn is_dirty(&self) -> bool {
+        self.dirty
+            .get()
+    }
+
+    pub fn calc_needed_cap(&self, size: usize, align: usize) -> usize {
+        let offset = self.get_offset();
+
+        let current_addr = unsafe {
+            self.ptr_buffer
+                .add(offset)
+                .addr()
+        };
+
+        let padding = (align - (current_addr % align)) % align;
+
+        padding + size
+    }
+
+    fn calc_dest_addr(&self, size: usize, align: usize) -> usize {
+        let offset = self.get_offset();
+
+        let current_addr = unsafe {
+            self.ptr_buffer
+                .add(offset)
+                .addr()
+        };
+
+        let padding = (align - (current_addr % align)) % align;
+
+        current_addr + padding
+    }
+
+    // USER HELPER FUNCTIONS
+    pub fn get_capacity(&self) -> usize {
+        self.cap
+    }
+
+    pub fn get_offset(&self) -> usize {
+        self.offset
+            .get()
     }
 
     pub fn allocated_bytes(&self) -> usize {
@@ -185,15 +225,5 @@ impl Arena {
             - self
                 .offset
                 .get()
-    }
-
-    pub fn set_dirty(&self) {
-        self.dirty
-            .set(true);
-    }
-    #[inline]
-    pub fn is_dirty(&self) -> bool {
-        self.dirty
-            .get()
     }
 }

@@ -29,6 +29,9 @@ pub struct Arenas {
 }
 
 impl Arenas {
+    //
+    // INITIALIZATION FUNCTIONS
+    //
     pub fn new() -> Self {
         Self::with_capacity(4096)
     }
@@ -62,6 +65,9 @@ impl Arenas {
         }
     }
 
+    //
+    // ALLOCATION FUNCTIONS
+    //
     pub fn alloc<'a, T>(&'a self, value: T) -> &'a mut T {
         let size = mem::size_of::<T>();
         let align = mem::align_of::<T>();
@@ -85,11 +91,6 @@ impl Arenas {
         current.alloc(value)
     }
 
-    fn calculate_next_chunk_size(cap: usize, size: usize, align: usize) -> usize {
-        let worst_case = (align - 1).saturating_add(size);
-        cap.max(worst_case)
-    }
-
     pub fn alloc_slice<'a, T>(&'a self, count: usize) -> &'a mut [T] {
         let mut current = unsafe {
             self.current
@@ -97,7 +98,7 @@ impl Arenas {
                 .as_ref()
         };
 
-        let size = mem::size_of::<T>() * count;
+        let size = size_of::<T>() * count;
         let align = align_of::<T>();
 
         if !current.can_fit(size, align) {
@@ -114,6 +115,34 @@ impl Arenas {
         current.alloc_slice(count)
     }
 
+    pub fn alloc_layout<'a>(&'a self, layout: Layout) -> &'a mut [u8] {
+        let size = layout.size();
+        let align = layout.align();
+
+        let mut current = unsafe {
+            self.current
+                .get()
+                .as_ref()
+        };
+
+        if !current.can_fit(size, align) {
+            self.next_chunk(size, align);
+
+            current = unsafe {
+                self.current
+                    .get()
+                    .as_ref()
+            };
+
+            current.set_dirty();
+        }
+
+        current.alloc_layout(layout)
+    }
+
+    //
+    // CHUNK SWITCHING FUNCTIONS
+    //
     fn next_chunk(&self, size: usize, align: usize) {
         let start = self
             .current
@@ -198,6 +227,9 @@ impl Arenas {
             .set(capacity.saturating_mul(2));
     }
 
+    //
+    // ARENA RESET
+    //
     pub fn reset(&mut self) {
         let first_ptr: NonNull<Arena> = self
             .first
@@ -222,8 +254,19 @@ impl Arenas {
         self.current
             .set(first_ptr);
     }
+
+    //
+    // HELPER FUNCTIONS
+    //
+    fn calculate_next_chunk_size(cap: usize, size: usize, align: usize) -> usize {
+        let worst_case = (align - 1).saturating_add(size);
+        cap.max(worst_case)
+    }
 }
 
+//
+// RAII CLEANUP
+//
 impl Drop for Arenas {
     fn drop(&mut self) {
         let first_ptr: NonNull<Arena> = self
