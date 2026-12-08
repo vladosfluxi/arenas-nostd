@@ -256,13 +256,8 @@ impl Arenas {
     }
 
     //
-    // HELPER FUNCTIONS
+    // USER HELPER FUNCS
     //
-    fn calculate_next_chunk_size(cap: usize, size: usize, align: usize) -> usize {
-        let worst_case = (align - 1).saturating_add(size);
-        cap.max(worst_case)
-    }
-
     pub fn chunk_count(&self) -> usize {
         let mut count: usize = 0;
 
@@ -304,6 +299,54 @@ impl Arenas {
         }
 
         sum / count
+    }
+
+    pub fn allocated_bytes(&self) -> usize {
+        let mut sum: usize = 0;
+        let mut current = unsafe {
+            self.first
+                .get()
+                .as_ref()
+        };
+
+        loop {
+            sum += current.allocated_bytes();
+            match current.next {
+                Some(next) => unsafe { current = next.as_ref() },
+                None => break,
+            }
+        }
+
+        sum
+    }
+
+    pub fn total_capacity(&self) -> usize {
+        let mut sum: usize = 0;
+        let mut current = unsafe {
+            self.first
+                .get()
+                .as_ref()
+        };
+
+        loop {
+            sum += current.get_capacity();
+            match current.next {
+                Some(next) => current = unsafe { next.as_ref() },
+                None => {
+                    break;
+                }
+            }
+        }
+
+        sum
+    }
+
+    //
+    // HELPER FUNCTIONS
+    //
+    fn calculate_next_chunk_size(cap: usize, size: usize, align: usize) -> usize {
+        let worst_case = (align - 1).saturating_add(size);
+        cap.max(worst_case)
     }
 }
 
