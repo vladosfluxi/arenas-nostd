@@ -1,11 +1,16 @@
-use core::mem::{
-    align_of,
-    size_of,
-};
-
-use std::alloc::Layout;
+mod common;
 
 use arenas_nostd::arena::Arena;
+use common::Point;
+use core::{
+    alloc::Layout,
+    mem::{
+        align_of,
+        size_of,
+    },
+};
+
+use common::*;
 
 #[test]
 fn test_init() {
@@ -63,12 +68,6 @@ fn test_multiple_types_and_alignment() {
 
 #[test]
 fn test_complex_structs() {
-    #[derive(Debug, PartialEq)]
-    struct Point {
-        x: i32,
-        y: i32,
-    }
-
     let arena = Arena::with_capacity(1024, None);
 
     let p1 = arena.alloc(Point {
@@ -84,14 +83,14 @@ fn test_complex_structs() {
         *p1,
         Point {
             x: 10,
-            y: 20,
+            y: 20
         }
     );
     assert_eq!(
         *p2,
         Point {
             x: -5,
-            y: 15,
+            y: 15
         }
     );
 
@@ -102,7 +101,6 @@ fn test_complex_structs() {
 #[test]
 fn test_can_fit() {
     let arena = Arena::with_capacity(4, None);
-
     assert!(!arena.can_fit(size_of::<u64>(), align_of::<u64>()));
 }
 
@@ -127,7 +125,6 @@ fn test_reset() {
 #[test]
 fn test_alloc_slice_uninitialized() {
     let arena = Arena::with_capacity(1024, None);
-
     let slice: &mut [i32] = arena.alloc_slice(4);
 
     for (i, val) in slice
@@ -139,6 +136,7 @@ fn test_alloc_slice_uninitialized() {
 
     assert_eq!(slice, &[10, 20, 30, 40]);
 }
+
 #[test]
 fn test_alloc_layout_basic_size_and_write() {
     let arena = Arena::with_capacity(256, None);
@@ -163,7 +161,6 @@ fn test_alloc_layout_basic_size_and_write() {
 
 #[test]
 fn test_alloc_layout_respects_alignment() {
-    // worst case: sum over aligns of (1 + (align - 1) + 24) = 295 bytes, so 1024 is safe
     let arena = Arena::with_capacity(1024, None);
 
     for align in [1_usize, 2, 4, 8, 16, 32, 64] {
@@ -187,7 +184,6 @@ fn test_alloc_layout_zero_size() {
 
 #[test]
 fn test_alloc_layout_exact_fit_uses_all_capacity() {
-    // align 1 so no padding can push this past the capacity
     let arena = Arena::with_capacity(8, None);
     let layout = Layout::from_size_align(8, 1).unwrap();
 
@@ -212,7 +208,6 @@ fn test_alloc_layout_updates_accounting() {
 
 #[test]
 fn test_alloc_layout_allocations_do_not_overlap() {
-    // 3 * (16 + up to 7 padding) = 69 bytes max
     let arena = Arena::with_capacity(256, None);
 
     let a = arena.alloc_layout(Layout::from_size_align(16, 8).unwrap());
@@ -243,7 +238,6 @@ fn test_alloc_layout_allocations_do_not_overlap() {
 
 #[test]
 fn test_alloc_layout_interleaved_with_typed_alloc() {
-    // 4 + 8 + 8 plus padding is well under 512
     let arena = Arena::with_capacity(512, None);
 
     let x = arena.alloc(0xDEAD_BEEF_u32);
@@ -262,7 +256,6 @@ fn test_alloc_layout_interleaved_with_typed_alloc() {
 
 #[test]
 fn test_alloc_layout_high_alignment_64() {
-    // worst case: 1 + 63 padding + 64 = 128 bytes
     let arena = Arena::with_capacity(512, None);
     let _skew = arena.alloc(1_u8);
 
@@ -275,10 +268,6 @@ fn test_alloc_layout_high_alignment_64() {
 
 #[test]
 fn test_alloc_layout_aligned_block_type_layout() {
-    #[repr(align(64))]
-    #[allow(dead_code)]
-    struct AlignedBlock([u8; 24]);
-
     let arena = Arena::with_capacity(512, None);
     let _skew = arena.alloc(1_u8);
 
@@ -291,7 +280,6 @@ fn test_alloc_layout_aligned_block_type_layout() {
 
 #[test]
 fn test_alloc_layout_many_small_allocations_stay_distinct() {
-    // 16 * (8 + up to 7 padding) = 240 bytes max
     let arena = Arena::with_capacity(512, None);
     let layout = Layout::from_size_align(8, 8).unwrap();
 
@@ -327,7 +315,6 @@ fn test_alloc_layout_many_small_allocations_stay_distinct() {
 
 #[test]
 fn test_alloc_layout_after_reset_reuses_memory() {
-    // 32 + up to 7 padding fits in 64
     let mut arena = Arena::with_capacity(64, None);
     let layout = Layout::from_size_align(32, 8).unwrap();
 
