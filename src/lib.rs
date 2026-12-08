@@ -18,7 +18,11 @@ use core::{
     ptr::NonNull,
 };
 
+use core::ptr;
+
 use core::mem;
+
+use core::slice;
 
 use core::cell::Cell;
 
@@ -113,6 +117,35 @@ impl Arenas {
         }
 
         current.alloc_slice(count)
+    }
+
+    pub fn alloc_slice_copy<'a, T: Copy + Sized>(&'a self, val: &[T]) -> &'a mut [T] {
+        let size = mem::size_of::<T>().saturating_mul(val.len());
+        let align = mem::align_of::<T>();
+
+        let mut current = unsafe {
+            self.current
+                .get()
+                .as_ref()
+        };
+
+        if !current.can_fit(size, align) {
+            self.next_chunk(size, align);
+            current = unsafe {
+                self.current
+                    .get()
+                    .as_ref()
+            };
+            current.set_dirty();
+        }
+
+        let mut ptr = current.alloc_slice(val.len());
+
+        let out: &mut [T] = unsafe {
+            ptr::copy_nonoverlapping(val.as_ptr(), ptr.as_mut_ptr(), val.len());
+            slice::from_raw_parts_mut(ptr.as_mut_ptr(), val.len())
+        };
+        out
     }
 
     pub fn alloc_layout<'a>(&'a self, layout: Layout) -> &'a mut [u8] {
