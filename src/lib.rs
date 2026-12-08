@@ -119,7 +119,42 @@ impl Arenas {
         current.alloc_slice(count)
     }
 
-    pub fn alloc_slice_copy<'a, T: Copy + Sized>(&'a self, val: &[T]) -> &'a mut [T] {
+    pub fn alloc_slice_clone<'a, T: Clone>(&'a self, val: &[T]) -> &'a mut [T] {
+        let size = mem::size_of::<T>().saturating_mul(val.len());
+        let align = mem::align_of::<T>();
+
+        let mut current = unsafe {
+            self.current
+                .get()
+                .as_ref()
+        };
+
+        if !current.can_fit(size, align) {
+            self.next_chunk(size, align);
+            current = unsafe {
+                self.current
+                    .get()
+                    .as_ref()
+            };
+            current.set_dirty();
+        }
+
+        let mut ptr = current.alloc_slice(val.len());
+        let base: *mut T = ptr.as_mut_ptr();
+
+        for (i, item) in val
+            .iter()
+            .enumerate()
+        {
+            unsafe {
+                base.add(i)
+                    .write(item.clone())
+            }
+        }
+        ptr
+    }
+
+    pub fn alloc_slice_copy<'a, T: Copy>(&'a self, val: &[T]) -> &'a mut [T] {
         let size = mem::size_of::<T>().saturating_mul(val.len());
         let align = mem::align_of::<T>();
 
