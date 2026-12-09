@@ -1,7 +1,7 @@
-mod common;
-
-use arenas_nostd::arena::Arena;
-use common::Point;
+use crate::{
+    Arena,
+    Arenas,
+};
 use core::{
     alloc::Layout,
     mem::{
@@ -10,7 +10,9 @@ use core::{
     },
 };
 
-use common::*;
+use core_alloc::vec::Vec;
+
+use super::common::*;
 
 #[test]
 fn test_init() {

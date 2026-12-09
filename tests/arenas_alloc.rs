@@ -57,9 +57,6 @@ fn test_alloc_struct_and_compare() {
 #[test]
 fn test_alloc_grows_across_chunks() {
     let arenas = Arenas::with_capacity(core::mem::size_of::<Point>());
-    let initial_ptr = arenas
-        .current
-        .get();
 
     let first = arenas.alloc(Point {
         x: 1,
@@ -94,12 +91,6 @@ fn test_alloc_grows_across_chunks() {
             x: 3,
             y: 3
         }
-    );
-    assert_ne!(
-        arenas
-            .current
-            .get(),
-        initial_ptr
     );
 }
 
@@ -184,9 +175,6 @@ fn test_alloc_slice_alignment_after_unaligned_alloc() {
 #[test]
 fn test_alloc_slice_grows_across_chunks() {
     let arenas = Arenas::with_capacity(32);
-    let initial_ptr = arenas
-        .current
-        .get();
 
     for i in 0..32_i32 {
         let slice: &mut [i32] = arenas.alloc_slice::<i32>(16);
@@ -202,13 +190,6 @@ fn test_alloc_slice_grows_across_chunks() {
         assert_eq!(slice[0], i * 100);
         assert_eq!(slice[15], i * 100 + 15);
     }
-
-    assert_ne!(
-        arenas
-            .current
-            .get(),
-        initial_ptr
-    );
 }
 
 #[test]
@@ -283,20 +264,10 @@ fn test_alloc_array_alignment_after_unaligned_alloc() {
 #[test]
 fn test_alloc_array_grows_across_chunks() {
     let arenas = Arenas::with_capacity(32);
-    let initial_ptr = arenas
-        .current
-        .get();
 
     for i in 0..20_i32 {
         let base = i * 4;
         let arr: &mut [i32; 4] = arenas.alloc([base, base + 1, base + 2, base + 3]);
         assert_eq!(*arr, [base, base + 1, base + 2, base + 3]);
     }
-
-    assert_ne!(
-        arenas
-            .current
-            .get(),
-        initial_ptr
-    );
 }

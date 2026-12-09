@@ -1,4 +1,5 @@
 use arenas_nostd::Arenas;
+use std::vec::Vec;
 
 #[test]
 fn alloc_slice_copy_copies_elements_and_returns_independent_slice() {

@@ -4,6 +4,8 @@ use core::sync::atomic::{
     Ordering,
 };
 
+use std::vec::Vec;
+
 #[derive(Debug, PartialEq)]
 struct ClonedItem {
     id: u32,

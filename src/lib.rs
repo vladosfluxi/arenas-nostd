@@ -1,6 +1,8 @@
 #![allow(dead_code)]
 #![allow(unused_imports)]
 #![no_std]
+mod test_suite;
+
 pub mod arena;
 
 extern crate alloc as core_alloc;

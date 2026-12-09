@@ -1,22 +1,24 @@
-mod common;
+extern crate alloc as core_alloc;
+use crate::Arenas;
 
-use arenas_nostd::{
-    Arenas,
-    arena::Arena,
-};
-use common::{
+use core_alloc::vec::Vec;
+
+use super::common::{
     AlignedBlock,
     AlignedItem,
     Point,
 };
-use core::{
-    alloc::Layout,
-    cell::Cell,
-    ptr::NonNull,
-};
-use std::alloc::{
+use core_alloc::alloc::{
+    Layout,
     alloc,
     handle_alloc_error,
+};
+
+use crate::Arena;
+
+use core::{
+    cell::Cell,
+    ptr::NonNull,
 };
 
 /// Moves an `Arena` onto the heap, the same way `Arenas` stores its chunks.

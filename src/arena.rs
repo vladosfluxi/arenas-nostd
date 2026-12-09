@@ -27,7 +27,7 @@ use core_alloc::alloc::{
     handle_alloc_error,
 };
 
-pub struct Arena {
+pub(crate) struct Arena {
     offset: Cell<usize>,
     cap: usize,
     layout: Layout,
