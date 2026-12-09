@@ -43,7 +43,10 @@ impl Arena {
     }
 
     pub fn with_capacity(cap: usize, next: Option<NonNull<Arena>>) -> Self {
-        let layout = Layout::array::<u8>(cap).unwrap();
+        if cap == 0 {
+            return Self::new(None);
+        }
+        let layout = Layout::from_size_align(cap, 16).expect("Invalid layout");
         Self::with_layout(layout, next)
     }
 
@@ -128,6 +131,7 @@ impl Arena {
         let total_needed = self.calc_needed_cap(size, align);
         let dest_addr = self.calc_dest_addr(size, align);
 
+        // assert!(self.can_fit(size, align), "Arena out of capacity");
         let dest_ptr = self
             .ptr_buffer
             .with_addr(dest_addr)
@@ -145,9 +149,24 @@ impl Arena {
 
     // RESET & DEALLOC FUNCTIONS
     pub fn dealloc(&mut self) {
+        // if self.cap == 0 {
+        //     self.offset
+        //         .set(0);
+        //     return;
+        // }
+
         unsafe {
-            dealloc(self.ptr_buffer, self.layout);
+            dealloc(
+                self.ptr_buffer
+                    .cast::<u8>(),
+                self.layout,
+            );
         }
+
+        // self.ptr_buffer = unsafe { NonNull::<u8>::dangling().as_ptr() };
+        // self.cap = 0;
+        // self.offset
+        //     .set(0);
     }
 
     pub fn reset(&mut self) {
@@ -157,12 +176,11 @@ impl Arena {
 
     #[inline]
     pub fn can_fit(&self, size: usize, align: usize) -> bool {
-        let cap = self.cap;
         let offset = self.get_offset();
 
         let total_needed = self.calc_needed_cap(size, align);
 
-        total_needed + offset <= cap
+        total_needed.saturating_add(offset) <= self.cap
     }
 
     // CRATE HELPER FUNCTIONS

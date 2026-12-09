@@ -102,7 +102,7 @@ impl Arenas {
                 .as_ref()
         };
 
-        let size = size_of::<T>() * count;
+        let size = size_of::<T>().saturating_mul(count);
         let align = align_of::<T>();
 
         if !current.can_fit(size, align) {
@@ -253,13 +253,7 @@ impl Arenas {
         let capacity = self
             .next_cap
             .get();
-        let arena = Arena::with_capacity(
-            capacity,
-            Some(
-                self.current
-                    .get(),
-            ),
-        );
+        let arena = Arena::with_capacity(capacity, None);
         let layout = Layout::new::<Arena>();
 
         let raw = unsafe { alloc(layout) };
@@ -274,22 +268,23 @@ impl Arenas {
                 .write(arena);
         }
 
+        let mut tail = self
+            .current
+            .get();
+
         unsafe {
-            self.current
-                .get()
-                .as_mut()
+            while let Some(next) = tail
+                .as_ref()
+                .next
+            {
+                tail = next;
+            }
+            tail.as_mut()
                 .next = Some(ptr)
         }
 
         self.current
             .set(ptr);
-
-        unsafe {
-            self.current
-                .get()
-                .as_mut()
-                .next = None
-        }
 
         self.next_cap
             .set(capacity.saturating_mul(2));
@@ -413,7 +408,7 @@ impl Arenas {
     // HELPER FUNCTIONS
     //
     fn calculate_next_chunk_size(cap: usize, size: usize, align: usize) -> usize {
-        let worst_case = (align - 1).saturating_add(size);
+        let worst_case = (align.saturating_sub(1)).saturating_add(size);
         cap.max(worst_case)
     }
 }

@@ -19,11 +19,23 @@ use std::alloc::{
     handle_alloc_error,
 };
 
+/// Moves an `Arena` onto the heap, the same way `Arenas` stores its chunks.
+fn boxed_node(arena: Arena) -> NonNull<Arena> {
+    let layout = Layout::new::<Arena>();
+    let raw = unsafe { alloc(layout) };
+    let ptr = NonNull::new(raw.cast::<Arena>()).unwrap_or_else(|| handle_alloc_error(layout));
+    unsafe {
+        ptr.as_ptr()
+            .write(arena);
+    }
+    ptr
+}
+
 #[test]
 fn test_new_sets_current_and_doubles_capacity() {
-    let base = Arena::new(None);
+    let mut base = Arena::new(None);
     let expected_next_cap = base.get_capacity() * 2;
-    drop(base);
+    base.dealloc();
 
     let arenas = Arenas::new();
     let current_ptr = arenas
@@ -53,9 +65,9 @@ fn test_new_sets_current_and_doubles_capacity() {
 #[test]
 fn test_with_capacity_sets_current_and_next_cap() {
     let cap = 512;
-    let base = Arena::with_capacity(cap, None);
+    let mut base = Arena::with_capacity(cap, None);
     let expected_next_cap = base.get_capacity() * 2;
-    drop(base);
+    base.dealloc();
 
     let arenas = Arenas::with_capacity(cap);
     assert_ne!(
@@ -76,9 +88,9 @@ fn test_with_capacity_sets_current_and_next_cap() {
 #[test]
 fn test_with_layout_sets_current_and_next_cap() {
     let chunk_layout = Layout::from_size_align(1024, 16).unwrap();
-    let base = Arena::with_layout(chunk_layout, None);
+    let mut base = Arena::with_layout(chunk_layout, None);
     let expected_next_cap = base.get_capacity() * 2;
-    drop(base);
+    base.dealloc();
 
     let arenas = Arenas::with_layout(chunk_layout);
     assert_ne!(
@@ -120,29 +132,17 @@ fn test_drop_linked_chain_of_chunks() {
     let first_chunk = first
         .current
         .get();
-    let second = Arena::with_capacity(256, Some(first_chunk));
 
-    let second_layout = Layout::new::<Arena>();
-    let second_raw = unsafe { alloc(second_layout) };
-    let second_ptr = NonNull::new(second_raw.cast::<Arena>())
-        .unwrap_or_else(|| handle_alloc_error(second_layout));
+    // Build the chain forward: first -> second -> third.
+    // `Arenas::drop` starts at `first` and follows `next`.
+    let third_ptr = boxed_node(Arena::with_capacity(512, None));
+    let second_ptr = boxed_node(Arena::with_capacity(256, Some(third_ptr)));
     unsafe {
-        second_ptr
-            .as_ptr()
-            .write(second);
+        (*first_chunk.as_ptr()).next = Some(second_ptr);
     }
 
-    let third = Arena::with_capacity(512, Some(second_ptr));
-    let third_layout = Layout::new::<Arena>();
-    let third_raw = unsafe { alloc(third_layout) };
-    let third_ptr =
-        NonNull::new(third_raw.cast::<Arena>()).unwrap_or_else(|| handle_alloc_error(third_layout));
-    unsafe {
-        third_ptr
-            .as_ptr()
-            .write(third);
-    }
-
+    // `first` would free `first_chunk`, and `chain` frees it too,
+    // so forget `first` to avoid a double free.
     core::mem::forget(first);
     let chain = Arenas {
         first: Cell::new(first_chunk),
