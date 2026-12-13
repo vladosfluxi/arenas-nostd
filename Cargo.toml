@@ -9,7 +9,6 @@ readme = "README.md"
 exclude = [
     "benches/**",
     "tests/**",
-    "src/test_suite",
 ]
 
 [dev-dependencies]
