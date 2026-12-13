@@ -3,7 +3,7 @@
 #![no_std]
 mod test_suite;
 
-pub mod arena;
+mod arena;
 
 extern crate alloc as core_alloc;
 
