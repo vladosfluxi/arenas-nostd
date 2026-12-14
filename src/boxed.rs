@@ -1,0 +1,68 @@
+use crate::Arenas;
+use core::{
+    marker::PhantomData,
+    ptr::NonNull,
+};
+
+use core::ptr;
+
+use core::ops::{
+    Deref,
+    DerefMut,
+};
+
+pub struct Box<'a, T> {
+    ptr: NonNull<T>,
+    _marker: PhantomData<&'a T>,
+}
+
+impl<'a, T> Box<'a, T> {
+    pub fn new_in(arenas: &'a Arenas, value: T) -> Self {
+        Box {
+            ptr: arenas
+                .alloc(value)
+                .into(),
+            _marker: PhantomData,
+        }
+    }
+
+    pub unsafe fn from_raw(value: *mut T) -> Self {
+        unsafe {
+            Box {
+                ptr: NonNull::new_unchecked(value),
+                _marker: PhantomData,
+            }
+        }
+    }
+}
+
+impl<'a, T> Drop for Box<'a, T> {
+    fn drop(&mut self) {
+        unsafe {
+            ptr::drop_in_place(
+                self.ptr
+                    .as_ptr(),
+            )
+        }
+    }
+}
+
+impl<'a, T> Deref for Box<'a, T> {
+    type Target = T;
+
+    fn deref(&self) -> &Self::Target {
+        unsafe {
+            self.ptr
+                .as_ref()
+        }
+    }
+}
+
+impl<'a, T> DerefMut for Box<'a, T> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        unsafe {
+            self.ptr
+                .as_mut()
+        }
+    }
+}

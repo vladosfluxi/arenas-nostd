@@ -5,6 +5,9 @@ mod test_suite;
 
 mod arena;
 
+#[cfg(feature = "boxed")]
+pub mod boxed;
+
 extern crate alloc as core_alloc;
 
 use crate::arena::Arena;
@@ -29,9 +32,9 @@ use core::slice;
 use core::cell::Cell;
 
 pub struct Arenas {
-    pub first: Cell<NonNull<Arena>>,
-    pub current: Cell<NonNull<Arena>>,
-    pub next_cap: Cell<usize>,
+    first: Cell<NonNull<Arena>>,
+    current: Cell<NonNull<Arena>>,
+    next_cap: Cell<usize>,
 }
 
 impl Arenas {
