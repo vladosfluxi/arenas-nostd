@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 #![allow(unused_imports)]
 #![no_std]
+
 mod test_suite;
 
 mod arena;

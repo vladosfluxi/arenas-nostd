@@ -4,13 +4,7 @@ use arenas_nostd::{
     Arenas,
     boxed::Box,
 };
-use core::{
-    cell::Cell,
-    ops::{
-        Deref,
-        DerefMut,
-    },
-};
+use core::cell::Cell;
 
 struct FlagOnDrop<'a> {
     dropped: &'a Cell<bool>,
@@ -29,14 +23,39 @@ fn new_in_constructs_box_and_reads_value() {
     let arenas = Arenas::new();
     let b = Box::new_in(&arenas, 42_u64);
     assert_eq!(*b, 42);
+    assert_eq!(*b.as_ref(), 42);
 }
 
 #[test]
-fn deref_mut_updates_value() {
+fn deref_mut_and_as_mut_update_value() {
     let arenas = Arenas::new();
     let mut b = Box::new_in(&arenas, 99_i32);
     *b = 123_i32;
     assert_eq!(*b, 123);
+    *b.as_mut() = 456_i32;
+    assert_eq!(*b.as_ref(), 456);
+}
+
+#[test]
+fn as_ptr_returns_valid_const_pointer() {
+    let arenas = Arenas::new();
+    let b = Box::new_in(&arenas, 77_u64);
+    let ptr = unsafe { b.as_ptr() };
+    assert!(!ptr.is_null());
+    assert_eq!(unsafe { *ptr }, 77);
+}
+
+#[test]
+fn as_ptr_mut_allows_writing_value() {
+    let arenas = Arenas::new();
+    let b = Box::new_in(&arenas, 10_i32);
+    let ptr = unsafe { b.as_ptr_mut() };
+    assert!(!ptr.is_null());
+    unsafe {
+        *ptr = 25_i32;
+    }
+    assert_eq!(*b, 25);
+    assert_eq!(unsafe { *b.as_ptr() }, 25);
 }
 
 #[test]
@@ -52,6 +71,9 @@ fn zst_construction_and_from_raw() {
     let arenas = Arenas::new();
     let z = Box::new_in(&arenas, ());
     assert_eq!(*z, ());
+    assert_eq!(*z.as_ref(), ());
+    assert!(!unsafe { z.as_ptr() }.is_null());
+    assert!(!unsafe { z.as_ptr_mut() }.is_null());
 
     let mut unit = ();
     let z2 = unsafe { Box::from_raw(&mut unit as *mut ()) };
@@ -77,7 +99,7 @@ fn drop_runs_on_scope_exit() {
 }
 
 #[test]
-fn multiple_boxes_in_same_arena() {
+fn multiple_boxes_in_same_arena_have_distinct_pointers() {
     let arenas = Arenas::new();
     let a = Box::new_in(&arenas, 1_u32);
     let b = Box::new_in(&arenas, 2_u32);
@@ -85,4 +107,7 @@ fn multiple_boxes_in_same_arena() {
     assert_eq!(*a, 1);
     assert_eq!(*b, 2);
     assert_eq!(*c, 3);
+    assert_ne!(unsafe { a.as_ptr() }, unsafe { b.as_ptr() });
+    assert_ne!(unsafe { b.as_ptr() }, unsafe { c.as_ptr() });
+    assert_ne!(unsafe { a.as_ptr_mut() }, unsafe { b.as_ptr_mut() });
 }

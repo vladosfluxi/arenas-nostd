@@ -34,6 +34,17 @@ impl<'a, T> Box<'a, T> {
             }
         }
     }
+
+    pub unsafe fn as_ptr(&self) -> *const T {
+        self.ptr
+            .as_ptr()
+            .cast_const()
+    }
+
+    pub unsafe fn as_ptr_mut(&self) -> *mut T {
+        self.ptr
+            .as_ptr()
+    }
 }
 
 impl<'a, T> Drop for Box<'a, T> {
@@ -60,6 +71,24 @@ impl<'a, T> Deref for Box<'a, T> {
 
 impl<'a, T> DerefMut for Box<'a, T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
+        unsafe {
+            self.ptr
+                .as_mut()
+        }
+    }
+}
+
+impl<'a, T> AsRef<T> for Box<'a, T> {
+    fn as_ref(&self) -> &T {
+        unsafe {
+            self.ptr
+                .as_ref()
+        }
+    }
+}
+
+impl<'a, T> AsMut<T> for Box<'a, T> {
+    fn as_mut(&mut self) -> &mut T {
         unsafe {
             self.ptr
                 .as_mut()
