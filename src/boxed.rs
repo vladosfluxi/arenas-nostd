@@ -1,5 +1,9 @@
 use crate::Arenas;
 use core::{
+    borrow::{
+        Borrow,
+        BorrowMut,
+    },
     marker::PhantomData,
     ptr::NonNull,
 };
@@ -101,7 +105,7 @@ impl<'a, T: ?Sized> Drop for Box<'a, T> {
 
 impl<'a, T> Deref for Box<'a, T> {
     type Target = T;
-
+    #[inline]
     fn deref(&self) -> &Self::Target {
         unsafe {
             self.ptr
@@ -111,6 +115,7 @@ impl<'a, T> Deref for Box<'a, T> {
 }
 
 impl<'a, T> DerefMut for Box<'a, T> {
+    #[inline]
     fn deref_mut(&mut self) -> &mut Self::Target {
         unsafe {
             self.ptr
@@ -233,6 +238,26 @@ impl<'a, 'b, T: ?Sized + PartialOrd> PartialOrd<Box<'b, T>> for Box<'a, T> {
                     .ptr
                     .as_ptr(),
             )
+        }
+    }
+}
+
+impl<'a, T: ?Sized> Borrow<T> for Box<'a, T> {
+    #[inline]
+    fn borrow(&self) -> &T {
+        unsafe {
+            self.ptr
+                .as_ref()
+        }
+    }
+}
+
+impl<'a, T: ?Sized> BorrowMut<T> for Box<'a, T> {
+    #[inline]
+    fn borrow_mut(&mut self) -> &mut T {
+        unsafe {
+            self.ptr
+                .as_mut()
         }
     }
 }

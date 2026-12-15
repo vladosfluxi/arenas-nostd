@@ -6,6 +6,11 @@ use arenas_nostd::{
 };
 use core::cell::Cell;
 
+use core::borrow::{
+    Borrow,
+    BorrowMut,
+};
+
 struct FlagOnDrop<'a> {
     dropped: &'a Cell<bool>,
     value: u64,
@@ -197,4 +202,72 @@ fn test_gt_ge_le_lt() {
 
     assert!(a >= b);
     assert!(b <= c);
+}
+
+#[test]
+fn borrow_returns_shared_ref_without_consuming_or_dropping() {
+    let arenas = Arenas::new();
+    let dropped = Cell::new(false);
+    let b = Box::new_in(
+        &arenas,
+        FlagOnDrop {
+            dropped: &dropped,
+            value: 10,
+        },
+    );
+
+    let r: &FlagOnDrop<'_> = Borrow::borrow(&b);
+    assert_eq!(r.value, 10);
+    assert!(!dropped.get());
+
+    drop(b);
+    assert!(dropped.get());
+}
+
+#[test]
+fn borrow_mut_updates_value_in_place_and_preserves_drop() {
+    let arenas = Arenas::new();
+    let dropped = Cell::new(false);
+    let mut b = Box::new_in(
+        &arenas,
+        FlagOnDrop {
+            dropped: &dropped,
+            value: 10,
+        },
+    );
+
+    {
+        let m: &mut FlagOnDrop<'_> = BorrowMut::borrow_mut(&mut b);
+        assert_eq!(m.value, 10);
+        m.value = 25;
+    }
+
+    assert_eq!(b.value, 25);
+    assert!(!dropped.get());
+
+    drop(b);
+    assert!(dropped.get());
+}
+
+#[test]
+fn borrow_works_with_generic_borrow_bound() {
+    fn read_borrowed<B: Borrow<i32>>(item: &B) -> i32 {
+        *item.borrow()
+    }
+
+    let arenas = Arenas::new();
+    let b = Box::new_in(&arenas, 42_i32);
+    assert_eq!(read_borrowed(&b), 42);
+}
+
+#[test]
+fn borrow_mut_works_with_generic_borrow_mut_bound() {
+    fn add_ten<B: BorrowMut<i32>>(item: &mut B) {
+        *item.borrow_mut() += 10;
+    }
+
+    let arenas = Arenas::new();
+    let mut b = Box::new_in(&arenas, 32_i32);
+    add_ten(&mut b);
+    assert_eq!(*b, 42);
 }
