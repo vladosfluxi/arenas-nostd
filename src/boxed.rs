@@ -13,7 +13,14 @@ use core::ops::{
     DerefMut,
 };
 
-pub struct Box<'a, T> {
+use core::cmp::{
+    Eq,
+    Ord,
+    PartialEq,
+    PartialOrd,
+};
+
+pub struct Box<'a, T: ?Sized> {
     ptr: NonNull<T>,
     _marker: PhantomData<&'a T>,
 }
@@ -81,7 +88,7 @@ impl<'a, T> Box<'a, T> {
     }
 }
 
-impl<'a, T> Drop for Box<'a, T> {
+impl<'a, T: ?Sized> Drop for Box<'a, T> {
     fn drop(&mut self) {
         unsafe {
             ptr::drop_in_place(
@@ -128,4 +135,18 @@ impl<'a, T> AsMut<T> for Box<'a, T> {
                 .as_mut()
         }
     }
+}
+
+impl<'a, 'b, T: ?Sized + PartialEq> PartialEq<Box<'b, T>> for Box<'a, T> {
+    #[inline]
+    fn eq(&self, other: &Box<'b, T>) -> bool {
+        PartialEq::eq(self, other)
+    }
+    #[inline]
+    fn ne(&self, other: &Box<'b, T>) -> bool {
+        PartialEq::ne(self, other)
+    }
+}
+
+impl<'a, T: ?Sized + Eq> Eq for Box<'a, T> {
 }
