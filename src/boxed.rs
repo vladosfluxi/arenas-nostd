@@ -105,7 +105,7 @@ impl<'a, T: ?Sized> Drop for Box<'a, T> {
     }
 }
 
-impl<'a, T> Deref for Box<'a, T> {
+impl<'a, T: ?Sized> Deref for Box<'a, T> {
     type Target = T;
     #[inline]
     fn deref(&self) -> &Self::Target {
@@ -116,7 +116,7 @@ impl<'a, T> Deref for Box<'a, T> {
     }
 }
 
-impl<'a, T> DerefMut for Box<'a, T> {
+impl<'a, T: ?Sized> DerefMut for Box<'a, T> {
     #[inline]
     fn deref_mut(&mut self) -> &mut Self::Target {
         unsafe {
@@ -126,7 +126,8 @@ impl<'a, T> DerefMut for Box<'a, T> {
     }
 }
 
-impl<'a, T> AsRef<T> for Box<'a, T> {
+impl<'a, T: ?Sized> AsRef<T> for Box<'a, T> {
+    #[inline]
     fn as_ref(&self) -> &T {
         unsafe {
             self.ptr
@@ -135,7 +136,8 @@ impl<'a, T> AsRef<T> for Box<'a, T> {
     }
 }
 
-impl<'a, T> AsMut<T> for Box<'a, T> {
+impl<'a, T: ?Sized> AsMut<T> for Box<'a, T> {
+    #[inline]
     fn as_mut(&mut self) -> &mut T {
         unsafe {
             self.ptr
