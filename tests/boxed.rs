@@ -99,6 +99,70 @@ fn drop_runs_on_scope_exit() {
 }
 
 #[test]
+fn into_inner_extracts_value_and_drops_once_when_dropped() {
+    let arenas = Arenas::new();
+    let dropped = Cell::new(false);
+    let inner = {
+        let b = Box::new_in(
+            &arenas,
+            FlagOnDrop {
+                dropped: &dropped,
+                value: 88,
+            },
+        );
+        b.into_inner()
+    };
+    assert_eq!(inner.value, 88);
+    assert!(!dropped.get());
+    drop(inner);
+    assert!(dropped.get());
+}
+
+#[test]
+fn into_raw_skips_box_drop_and_can_reconstruct_with_from_raw() {
+    let arenas = Arenas::new();
+    let dropped = Cell::new(false);
+    let raw = {
+        let b = Box::new_in(
+            &arenas,
+            FlagOnDrop {
+                dropped: &dropped,
+                value: 55,
+            },
+        );
+        b.into_raw()
+    };
+    assert!(!raw.is_null());
+    assert!(!dropped.get());
+    assert_eq!(unsafe { (*raw).value }, 55);
+
+    let b2 = unsafe { Box::from_raw(raw) };
+    drop(b2);
+    assert!(dropped.get());
+}
+
+#[test]
+fn leak_returns_mutable_ref_and_skips_box_drop() {
+    let arenas = Arenas::new();
+    let dropped = Cell::new(false);
+    let leaked: &mut FlagOnDrop<'_> = {
+        let b = Box::new_in(
+            &arenas,
+            FlagOnDrop {
+                dropped: &dropped,
+                value: 19,
+            },
+        );
+        b.leak()
+    };
+    assert!(!dropped.get());
+    assert_eq!(leaked.value, 19);
+    leaked.value = 21;
+    assert_eq!(leaked.value, 21);
+    assert!(!dropped.get());
+}
+
+#[test]
 fn multiple_boxes_in_same_arena_have_distinct_pointers() {
     let arenas = Arenas::new();
     let a = Box::new_in(&arenas, 1_u32);

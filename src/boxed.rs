@@ -6,6 +6,8 @@ use core::{
 
 use core::ptr;
 
+use core::mem;
+
 use core::ops::{
     Deref,
     DerefMut,
@@ -44,6 +46,38 @@ impl<'a, T> Box<'a, T> {
     pub unsafe fn as_ptr_mut(&self) -> *mut T {
         self.ptr
             .as_ptr()
+    }
+
+    pub fn into_inner(self) -> T {
+        let value = unsafe {
+            ptr::read(
+                self.ptr
+                    .as_ptr(),
+            )
+        };
+
+        mem::forget(self);
+        value
+    }
+
+    pub fn into_raw(self) -> *mut T {
+        let value = unsafe {
+            self.ptr
+                .as_ptr()
+        };
+        mem::forget(self);
+        value
+    }
+
+    pub fn leak(self) -> &'a mut T {
+        let value = unsafe {
+            &mut *self
+                .ptr
+                .as_ptr()
+        };
+
+        mem::forget(self);
+        value
     }
 }
 
