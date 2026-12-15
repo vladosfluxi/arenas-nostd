@@ -175,3 +175,26 @@ fn multiple_boxes_in_same_arena_have_distinct_pointers() {
     assert_ne!(unsafe { b.as_ptr() }, unsafe { c.as_ptr() });
     assert_ne!(unsafe { a.as_ptr_mut() }, unsafe { b.as_ptr_mut() });
 }
+
+#[test]
+fn test_eq_ne() {
+    let arenas = Arenas::new();
+    let a = Box::new_in(&arenas, 1_u32);
+    let b = Box::new_in(&arenas, 1_u32);
+    let c = Box::new_in(&arenas, 2_u32);
+
+    assert!(a == b);
+    assert!(b != c);
+}
+
+#[test]
+fn test_gt_ge_le_lt() {
+    let arenas = Arenas::new();
+    let a = Box::new_in(&arenas, 1_u32);
+    let b = Box::new_in(&arenas, 1_u32);
+    let c = Box::new_in(&arenas, 2_u32);
+    let d = Box::new_in(&arenas, 10_u32);
+
+    assert!(a >= b);
+    assert!(b <= c);
+}

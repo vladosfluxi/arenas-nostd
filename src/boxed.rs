@@ -140,11 +140,29 @@ impl<'a, T> AsMut<T> for Box<'a, T> {
 impl<'a, 'b, T: ?Sized + PartialEq> PartialEq<Box<'b, T>> for Box<'a, T> {
     #[inline]
     fn eq(&self, other: &Box<'b, T>) -> bool {
-        PartialEq::eq(self, other)
+        unsafe {
+            PartialEq::eq(
+                &*self
+                    .ptr
+                    .as_ptr(),
+                &*other
+                    .ptr
+                    .as_ptr(),
+            )
+        }
     }
     #[inline]
     fn ne(&self, other: &Box<'b, T>) -> bool {
-        PartialEq::ne(self, other)
+        unsafe {
+            PartialEq::ne(
+                &*self
+                    .ptr
+                    .as_ptr(),
+                &*other
+                    .ptr
+                    .as_ptr(),
+            )
+        }
     }
 }
 
@@ -154,22 +172,67 @@ impl<'a, T: ?Sized + Eq> Eq for Box<'a, T> {
 impl<'a, 'b, T: ?Sized + PartialOrd> PartialOrd<Box<'b, T>> for Box<'a, T> {
     #[inline]
     fn partial_cmp(&self, other: &Box<'b, T>) -> Option<core::cmp::Ordering> {
-        PartialOrd::partial_cmp(&self, &other)
+        unsafe {
+            PartialOrd::partial_cmp(
+                &*self
+                    .ptr
+                    .as_ptr(),
+                &*other
+                    .ptr
+                    .as_ptr(),
+            )
+        }
     }
     #[inline]
     fn lt(&self, other: &Box<'b, T>) -> bool {
-        PartialOrd::lt(&self, &other)
+        unsafe {
+            PartialOrd::lt(
+                &*self
+                    .ptr
+                    .as_ptr(),
+                &*other
+                    .ptr
+                    .as_ptr(),
+            )
+        }
     }
     #[inline]
     fn le(&self, other: &Box<'b, T>) -> bool {
-        PartialOrd::le(&self, &other)
+        unsafe {
+            PartialOrd::le(
+                &*self
+                    .ptr
+                    .as_ptr(),
+                &*other
+                    .ptr
+                    .as_ptr(),
+            )
+        }
     }
     #[inline]
     fn gt(&self, other: &Box<'b, T>) -> bool {
-        PartialOrd::gt(&self, &other)
+        unsafe {
+            PartialOrd::gt(
+                &*self
+                    .ptr
+                    .as_ptr(),
+                &*other
+                    .ptr
+                    .as_ptr(),
+            )
+        }
     }
     #[inline]
     fn ge(&self, other: &Box<'b, T>) -> bool {
-        PartialOrd::ge(&self, &other)
+        unsafe {
+            PartialOrd::ge(
+                &*self
+                    .ptr
+                    .as_ptr(),
+                &*other
+                    .ptr
+                    .as_ptr(),
+            )
+        }
     }
 }
