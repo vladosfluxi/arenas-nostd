@@ -68,7 +68,7 @@ impl<'a, T> Box<'a, T> {
     }
 
     pub fn into_raw(self) -> *mut T {
-        let value = unsafe {
+        let value = {
             self.ptr
                 .as_ptr()
         };
@@ -149,4 +149,27 @@ impl<'a, 'b, T: ?Sized + PartialEq> PartialEq<Box<'b, T>> for Box<'a, T> {
 }
 
 impl<'a, T: ?Sized + Eq> Eq for Box<'a, T> {
+}
+
+impl<'a, 'b, T: ?Sized + PartialOrd> PartialOrd<Box<'b, T>> for Box<'a, T> {
+    #[inline]
+    fn partial_cmp(&self, other: &Box<'b, T>) -> Option<core::cmp::Ordering> {
+        PartialOrd::partial_cmp(&self, &other)
+    }
+    #[inline]
+    fn lt(&self, other: &Box<'b, T>) -> bool {
+        PartialOrd::lt(&self, &other)
+    }
+    #[inline]
+    fn le(&self, other: &Box<'b, T>) -> bool {
+        PartialOrd::le(&self, &other)
+    }
+    #[inline]
+    fn gt(&self, other: &Box<'b, T>) -> bool {
+        PartialOrd::gt(&self, &other)
+    }
+    #[inline]
+    fn ge(&self, other: &Box<'b, T>) -> bool {
+        PartialOrd::ge(&self, &other)
+    }
 }
