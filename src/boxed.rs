@@ -12,6 +12,8 @@ use core::ptr;
 
 use core::mem;
 
+use core::fmt;
+
 use core::ops::{
     Deref,
     DerefMut,
@@ -258,6 +260,33 @@ impl<'a, T: ?Sized> BorrowMut<T> for Box<'a, T> {
         unsafe {
             self.ptr
                 .as_mut()
+        }
+    }
+}
+
+impl<'a, T: ?Sized + fmt::Display> fmt::Display for Box<'a, T> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        unsafe {
+            fmt::Display::fmt(
+                self.ptr
+                    .as_ref(),
+                f,
+            )
+        }
+    }
+}
+
+impl<'a, T: ?Sized + fmt::Debug> fmt::Debug for Box<'a, T> {
+    #[inline]
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        unsafe {
+            fmt::Debug::fmt(
+                &self
+                    .ptr
+                    .as_ref(),
+                f,
+            )
         }
     }
 }

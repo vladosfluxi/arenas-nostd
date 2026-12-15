@@ -11,6 +11,11 @@ use core::borrow::{
     BorrowMut,
 };
 
+use core::fmt::{
+    self,
+    Write,
+};
+
 struct FlagOnDrop<'a> {
     dropped: &'a Cell<bool>,
     value: u64,
@@ -23,6 +28,19 @@ impl Drop for FlagOnDrop<'_> {
     }
 }
 
+impl fmt::Display for FlagOnDrop<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "val={}", self.value)
+    }
+}
+
+impl fmt::Debug for FlagOnDrop<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FlagOnDrop")
+            .field("value", &self.value)
+            .finish()
+    }
+}
 #[test]
 fn new_in_constructs_box_and_reads_value() {
     let arenas = Arenas::new();
@@ -270,4 +288,56 @@ fn borrow_mut_works_with_generic_borrow_mut_bound() {
     let mut b = Box::new_in(&arenas, 32_i32);
     add_ten(&mut b);
     assert_eq!(*b, 42);
+}
+
+#[test]
+fn display_formats_inner_value_without_dropping() {
+    let arenas = Arenas::new();
+    let dropped = Cell::new(false);
+    let b = Box::new_in(
+        &arenas,
+        FlagOnDrop {
+            dropped: &dropped,
+            value: 77,
+        },
+    );
+
+    let mut out = String::new();
+    write!(&mut out, "{b}").unwrap();
+
+    assert_eq!(out, "val=77");
+    assert!(!dropped.get());
+
+    drop(b);
+    assert!(dropped.get());
+}
+
+#[test]
+fn debug_formats_inner_value_and_alternate_layout() {
+    let arenas = Arenas::new();
+    let binding = Cell::new(false);
+    let b = Box::new_in(
+        &arenas,
+        FlagOnDrop {
+            dropped: &binding,
+            value: 13,
+        },
+    );
+
+    let compact = format!("{b:?}");
+    let pretty = format!("{b:#?}");
+
+    assert_eq!(compact, "FlagOnDrop { value: 13 }");
+    assert!(pretty.contains("FlagOnDrop"));
+    assert!(pretty.contains("value: 13"));
+}
+
+#[test]
+fn println_works_with_display_and_debug() {
+    let arenas = Arenas::new();
+    let num = Box::new_in(&arenas, 42_u32);
+
+    println!("display: {num}");
+    println!("debug: {num:?}");
+    assert_eq!(*num, 42);
 }
