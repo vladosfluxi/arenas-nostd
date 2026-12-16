@@ -10,13 +10,13 @@ Allocation just moves a pointer forward. When a chunk fills up, another is linke
 - **Alignment handling** for mixed types
 - **Automatic growth** across linked chunks
 - **Cheap reuse** with `reset`
+- **Arena-backed `Box`** that runs destructors when dropped
 - **`no_std`**, needing only `alloc`
 
 ## 📦 Installation
 
-```toml
-[dependencies]
-arenas-nostd = "0.1.2"
+```sh
+cargo add arenas-nostd
 ```
 
 Requires Rust 1.84 or newer and a global allocator.
@@ -42,6 +42,43 @@ assert_eq!(numbers[0], 100);
 arenas.reset();
 assert_eq!(arenas.allocated_bytes(), 0);
 ```
+
+## 📦 Box
+
+`Box<'a, T>` is an owning pointer whose storage lives in the arena. Unlike plain `alloc`, it **drops the value** when it goes out of scope.
+
+```rust
+use arenas_nostd::{Arenas, Box};
+use std::rc::Rc;
+
+let arenas = Arenas::new();
+let counter = Rc::new(());
+
+{
+    let mut n = Box::new_in(&arenas, 41);
+    *n += 1;
+    assert_eq!(*n, 42);
+
+    let _owned = Box::new_in(&arenas, Rc::clone(&counter));
+    assert_eq!(Rc::strong_count(&counter), 2);
+} // both boxes dropped here
+
+assert_eq!(Rc::strong_count(&counter), 1);
+```
+
+A `Box` borrows the arena, so `reset` can't be called while one is alive. Dropping a `Box` runs the destructor but doesn't free the bytes; `reset` does that.
+
+| Method | Description |
+| --- | --- |
+| `Box::new_in(&arenas, value)` | Moves a value into the arena |
+| `into_inner()` | Moves the value out |
+| `leak()` | Returns `&'a mut T`; the destructor never runs |
+| `into_raw()` | Returns `*mut T`; the destructor never runs, and the pointer is **not** tied to the arena |
+| `unsafe from_raw(ptr)` | Rebuilds a `Box` from a raw pointer |
+
+`Box` also implements `Deref`, `DerefMut`, `Borrow`, `Hash`, `Eq`, `Ord`, `Display` and `Debug`.
+
+> It shares its name with the standard library's `Box`. If you use both, import it as `use arenas_nostd::Box as ArenaBox;`.
 
 ## 🧰 API at a glance
 
@@ -102,8 +139,8 @@ arenas.reset(); // fine
 
 ## ⚠️ Safety and limitations
 
-- **Destructors never run.** Values such as `String` or `Vec` stored in the arena leak their heap memory.
+- **Destructors only run for values in a `Box`.** Anything stored with `alloc` or the slice methods is never dropped, so types such as `String` or `Vec` leak their heap memory.
 - **`alloc_slice` is currently unsound.** It returns uninitialised memory as `&mut [T]`, and huge counts can overflow in release builds. Prefer `alloc_slice_copy` or `alloc_slice_clone`.
 - **Zero capacity is not supported.** `with_capacity(0)` causes undefined behaviour.
 - **`first`, `current` and `next_cap` are public** but internal. Do not modify them.
-
+- **`into_raw` and `from_raw` bypass the borrow checker.** Don't use a raw pointer after `reset`.
