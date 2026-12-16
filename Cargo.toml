@@ -1,11 +1,11 @@
 [package]
 name = "arenas-nostd"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2024"
 description = "A no_std bump and chunked arena memory allocator in Rust."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/vladosfluxi/arenas-nostd"
-homepage = "https://github.com/vladosfluxi/arenas-nostd/releases/tag/v0.1.2"
+homepage = "https://github.com/vladosfluxi/arenas-nostd/releases/tag/v0.2.0"
 readme = "README.md"
 exclude = [
     "benches/**",
