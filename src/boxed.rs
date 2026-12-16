@@ -246,6 +246,20 @@ impl<'a, 'b, T: ?Sized + PartialOrd> PartialOrd<Box<'b, T>> for Box<'a, T> {
     }
 }
 
+impl<'a, T: ?Sized + Ord> Ord for Box<'a, T> {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        unsafe {
+            Ord::cmp(
+                self.ptr
+                    .as_ref(),
+                other
+                    .ptr
+                    .as_ref(),
+            )
+        }
+    }
+}
+
 impl<'a, T: ?Sized> Borrow<T> for Box<'a, T> {
     #[inline]
     fn borrow(&self) -> &T {
