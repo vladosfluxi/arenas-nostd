@@ -8,6 +8,11 @@ use core::{
     ptr::NonNull,
 };
 
+use core::hash::{
+    Hash,
+    Hasher,
+};
+
 use core::ptr;
 
 use core::mem;
@@ -247,6 +252,7 @@ impl<'a, 'b, T: ?Sized + PartialOrd> PartialOrd<Box<'b, T>> for Box<'a, T> {
 }
 
 impl<'a, T: ?Sized + Ord> Ord for Box<'a, T> {
+    #[inline]
     fn cmp(&self, other: &Self) -> core::cmp::Ordering {
         unsafe {
             Ord::cmp(
@@ -303,6 +309,144 @@ impl<'a, T: ?Sized + fmt::Debug> fmt::Debug for Box<'a, T> {
                     .as_ref(),
                 f,
             )
+        }
+    }
+}
+
+impl<'a, T: ?Sized + Hash> Hash for Box<'a, T> {
+    #[inline]
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        unsafe {
+            Hash::hash(
+                self.ptr
+                    .as_ref(),
+                state,
+            )
+        }
+    }
+}
+
+impl<'a, T: ?Sized + Hasher> Hasher for Box<'a, T> {
+    #[inline]
+    fn finish(&self) -> u64 {
+        unsafe {
+            self.ptr
+                .as_ref()
+                .finish()
+        }
+    }
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        unsafe {
+            self.ptr
+                .as_mut()
+                .write(bytes)
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, i: u8) {
+        unsafe {
+            self.ptr
+                .as_mut()
+                .write_u8(i);
+        }
+    }
+    #[inline]
+    fn write_u16(&mut self, i: u16) {
+        unsafe {
+            self.ptr
+                .as_mut()
+                .write_u16(i)
+        }
+    }
+
+    #[inline]
+    fn write_u32(&mut self, i: u32) {
+        unsafe {
+            self.ptr
+                .as_mut()
+                .write_u32(i)
+        }
+    }
+
+    #[inline]
+    fn write_u64(&mut self, i: u64) {
+        unsafe {
+            self.ptr
+                .as_mut()
+                .write_u64(i)
+        }
+    }
+
+    #[inline]
+    fn write_u128(&mut self, i: u128) {
+        unsafe {
+            self.ptr
+                .as_mut()
+                .write_u128(i)
+        }
+    }
+
+    #[inline]
+    fn write_usize(&mut self, i: usize) {
+        unsafe {
+            self.ptr
+                .as_mut()
+                .write_usize(i)
+        }
+    }
+
+    #[inline]
+    fn write_i8(&mut self, i: i8) {
+        unsafe {
+            self.ptr
+                .as_mut()
+                .write_i8(i)
+        }
+    }
+
+    #[inline]
+    fn write_i16(&mut self, i: i16) {
+        unsafe {
+            self.ptr
+                .as_mut()
+                .write_i16(i)
+        }
+    }
+
+    #[inline]
+    fn write_i32(&mut self, i: i32) {
+        unsafe {
+            self.ptr
+                .as_mut()
+                .write_i32(i)
+        }
+    }
+
+    #[inline]
+    fn write_i64(&mut self, i: i64) {
+        unsafe {
+            self.ptr
+                .as_mut()
+                .write_i64(i)
+        }
+    }
+
+    #[inline]
+    fn write_i128(&mut self, i: i128) {
+        unsafe {
+            self.ptr
+                .as_mut()
+                .write_i128(i)
+        }
+    }
+    #[inline]
+    fn write_isize(&mut self, i: isize) {
+        unsafe {
+            self.ptr
+                .as_mut()
+                .write_isize(i)
         }
     }
 }
