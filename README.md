@@ -107,9 +107,3 @@ arenas.reset(); // fine
 - **Zero capacity is not supported.** `with_capacity(0)` causes undefined behaviour.
 - **`first`, `current` and `next_cap` are public** but internal. Do not modify them.
 
-## 🧪 Testing
-
-```sh
-cargo test
-cargo +nightly miri test
-```
