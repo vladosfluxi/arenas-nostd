@@ -9,6 +9,9 @@ mod arena;
 #[cfg(feature = "boxed")]
 pub mod boxed;
 
+#[cfg(feature = "collections")]
+pub mod collections;
+
 extern crate alloc as core_alloc;
 
 use crate::arena::Arena;
