@@ -89,6 +89,10 @@ impl Arena {
             .checked_add(total_needed)
             .expect("Arena offset overflow");
 
+        unsafe {
+            ptr::write_bytes(dest_ptr.cast::<u8>(), 0, size);
+        }
+
         self.offset
             .set(new_offset);
 

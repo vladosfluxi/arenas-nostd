@@ -352,3 +352,13 @@ fn test_alloc_layout_can_fit_agrees() {
     let _ = arena.alloc_layout(layout);
     assert!(!arena.can_fit(1, 1));
 }
+
+#[test]
+fn test_zeroed_array_slice() {
+    let arena = Arena::new(None);
+    let var = arena.alloc_slice::<i32>(10);
+
+    for i in 0..var.len() {
+        assert_eq!(var[i], 0);
+    }
+}
