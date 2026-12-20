@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 #![allow(unused_imports)]
 #![no_std]
 
@@ -101,7 +100,11 @@ impl Arenas {
             current.set_dirty();
         }
 
-        current.alloc(value)
+        unsafe {
+            current
+                .alloc(value)
+                .as_mut()
+        }
     }
 
     pub fn alloc_slice<'a, T>(&'a self, count: usize) -> &'a mut [T] {
@@ -125,7 +128,14 @@ impl Arenas {
             current.set_dirty();
         }
 
-        current.alloc_slice(count)
+        unsafe {
+            slice::from_raw_parts_mut(
+                current
+                    .alloc_slice(count)
+                    .as_ptr(),
+                count,
+            )
+        }
     }
 
     pub fn alloc_slice_clone<'a, T: Clone>(&'a self, val: &[T]) -> &'a mut [T] {
@@ -148,8 +158,8 @@ impl Arenas {
             current.set_dirty();
         }
 
-        let mut ptr = current.alloc_slice(val.len());
-        let base: *mut T = ptr.as_mut_ptr();
+        let ptr = current.alloc_slice(val.len());
+        let base: *mut T = ptr.as_ptr();
 
         for (i, item) in val
             .iter()
@@ -160,7 +170,7 @@ impl Arenas {
                     .write(item.clone())
             }
         }
-        ptr
+        unsafe { slice::from_raw_parts_mut(ptr.as_ptr(), val.len()) }
     }
 
     pub fn alloc_slice_copy<'a, T: Copy>(&'a self, val: &[T]) -> &'a mut [T] {
@@ -183,16 +193,18 @@ impl Arenas {
             current.set_dirty();
         }
 
-        let mut ptr = current.alloc_slice(val.len());
+        let ptr: *mut T = current
+            .alloc_slice(val.len())
+            .as_ptr();
 
         let out: &mut [T] = unsafe {
-            ptr::copy_nonoverlapping(val.as_ptr(), ptr.as_mut_ptr(), val.len());
-            slice::from_raw_parts_mut(ptr.as_mut_ptr(), val.len())
+            ptr::copy_nonoverlapping(val.as_ptr(), ptr, val.len());
+            slice::from_raw_parts_mut(ptr, val.len())
         };
         out
     }
 
-    pub fn alloc_layout<'a>(&'a self, layout: Layout) -> &'a mut [u8] {
+    pub fn alloc_layout<'a>(&'a self, layout: Layout) -> &'a mut u8 {
         let size = layout.size();
         let align = layout.align();
 
@@ -213,8 +225,12 @@ impl Arenas {
 
             current.set_dirty();
         }
-
-        current.alloc_layout(layout)
+        unsafe {
+            current
+                .alloc_layout(layout)
+                .cast::<u8>()
+                .as_mut()
+        }
     }
 
     //

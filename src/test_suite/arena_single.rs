@@ -8,48 +8,67 @@ use core::{
         align_of,
         size_of,
     },
+    ptr::NonNull,
+    slice,
 };
 
 use core_alloc::vec::Vec;
 
 use super::common::*;
 
+unsafe fn read_val<T: Copy>(ptr: NonNull<T>) -> T {
+    unsafe {
+        ptr.as_ptr()
+            .read()
+    }
+}
+
+unsafe fn slice_from_nonnull<'a, T>(ptr: NonNull<T>, len: usize) -> &'a [T] {
+    unsafe { slice::from_raw_parts(ptr.as_ptr(), len) }
+}
+
+unsafe fn slice_from_nonnull_mut<'a, T>(ptr: NonNull<T>, len: usize) -> &'a mut [T] {
+    unsafe { slice::from_raw_parts_mut(ptr.as_ptr(), len) }
+}
+
 #[test]
 fn test_init() {
     let arena = Arena::new(None);
-    let val = arena.alloc(1_u32);
-    assert_eq!(*val, 1);
+    let val: NonNull<u32> = arena.alloc(1_u32);
+    unsafe { assert_eq!(read_val(val), 1) };
 }
 
 #[test]
 fn test_array_alloc() {
     let arena = Arena::new(None);
-    let arr = arena.alloc([1, 2, 3, 4]);
-    assert_eq!(arr, &[1, 2, 3, 4]);
+    let arr: NonNull<[i32; 4]> = arena.alloc([1, 2, 3, 4]);
+    unsafe { assert_eq!(&*arr.as_ptr(), &[1, 2, 3, 4]) };
 }
 
 #[test]
 fn test_with_cap() {
     let arena = Arena::with_capacity(10 * 1024, None);
-    let val = arena.alloc(7_u64);
-    assert_eq!(*val, 7);
+    let val: NonNull<u64> = arena.alloc(7_u64);
+    unsafe { assert_eq!(read_val(val), 7) };
 }
 
 #[test]
 fn test_default_new() {
     let arena = Arena::new(None);
-    let num = arena.alloc(42_i32);
-    assert_eq!(*num, 42);
-
-    *num = 100;
-    assert_eq!(*num, 100);
+    let num: NonNull<i32> = arena.alloc(42_i32);
+    unsafe {
+        assert_eq!(read_val(num), 42);
+        num.as_ptr()
+            .write(100);
+        assert_eq!(read_val(num), 100);
+    }
 }
 
 #[test]
 fn test_array_allocation() {
     let arena = Arena::new(None);
-    let arr = arena.alloc([1, 2, 3, 3, 4]);
-    assert_eq!(arr[1], 2);
+    let arr: NonNull<[i32; 5]> = arena.alloc([1, 2, 3, 3, 4]);
+    unsafe { assert_eq!((*arr.as_ptr())[1], 2) };
 }
 
 #[test]
@@ -57,47 +76,51 @@ fn test_multiple_types_and_alignment() {
     let arena = Arena::with_capacity(1024, None);
 
     let _k = arena.alloc([1, 2, 3, 4, 5]);
-    let b = arena.alloc(255_u8);
-    let i = arena.alloc(123456_u64);
-    let f = arena.alloc(3.14159_f32);
-    let s = arena.alloc(42_u16);
+    let b: NonNull<u8> = arena.alloc(255_u8);
+    let i: NonNull<u64> = arena.alloc(123456_u64);
+    let f: NonNull<f32> = arena.alloc(3.14159_f32);
+    let s: NonNull<u16> = arena.alloc(42_u16);
 
-    assert_eq!(*b, 255);
-    assert_eq!(*i, 123456);
-    assert_eq!(*f, 3.14159);
-    assert_eq!(*s, 42);
+    unsafe {
+        assert_eq!(read_val(b), 255);
+        assert_eq!(read_val(i), 123456);
+        assert_eq!(read_val(f), 3.14159);
+        assert_eq!(read_val(s), 42);
+    }
 }
 
 #[test]
 fn test_complex_structs() {
     let arena = Arena::with_capacity(1024, None);
 
-    let p1 = arena.alloc(Point {
+    let p1: NonNull<Point> = arena.alloc(Point {
         x: 10,
         y: 20,
     });
-    let p2 = arena.alloc(Point {
+    let p2: NonNull<Point> = arena.alloc(Point {
         x: -5,
         y: 15,
     });
 
-    assert_eq!(
-        *p1,
-        Point {
-            x: 10,
-            y: 20
-        }
-    );
-    assert_eq!(
-        *p2,
-        Point {
-            x: -5,
-            y: 15
-        }
-    );
+    unsafe {
+        assert_eq!(
+            read_val(p1),
+            Point {
+                x: 10,
+                y: 20
+            }
+        );
+        assert_eq!(
+            read_val(p2),
+            Point {
+                x: -5,
+                y: 15
+            }
+        );
 
-    p1.x = 99;
-    assert_eq!(p1.x, 99);
+        (*p1.as_ptr()).x = 99;
+        assert_eq!((*p1.as_ptr()).x, 99);
+    }
 }
 
 #[test]
@@ -120,14 +143,15 @@ fn test_reset() {
     let mut arena = Arena::new(None);
     let _var = arena.alloc(1_u32);
     arena.reset();
-    let var = arena.alloc(19_usize);
-    assert_eq!(*var, 19);
+    let var: NonNull<usize> = arena.alloc(19_usize);
+    unsafe { assert_eq!(read_val(var), 19) };
 }
 
 #[test]
 fn test_alloc_slice_uninitialized() {
     let arena = Arena::with_capacity(1024, None);
-    let slice: &mut [i32] = arena.alloc_slice(4);
+    let ptr: NonNull<u8> = arena.alloc_slice(4);
+    let slice = unsafe { slice_from_nonnull_mut(ptr.cast::<i32>(), 4) };
 
     for (i, val) in slice
         .iter_mut()
@@ -144,7 +168,8 @@ fn test_alloc_layout_basic_size_and_write() {
     let arena = Arena::with_capacity(256, None);
     let layout = Layout::from_size_align(16, 1).unwrap();
 
-    let buf: &mut [u8] = arena.alloc_layout(layout);
+    let ptr: NonNull<u8> = arena.alloc_layout(layout);
+    let buf = unsafe { slice_from_nonnull_mut(ptr, 16) };
     assert_eq!(buf.len(), 16);
 
     for (i, b) in buf
@@ -168,7 +193,8 @@ fn test_alloc_layout_respects_alignment() {
     for align in [1_usize, 2, 4, 8, 16, 32, 64] {
         let _skew = arena.alloc(1_u8);
         let layout = Layout::from_size_align(24, align).unwrap();
-        let buf = arena.alloc_layout(layout);
+        let ptr: NonNull<u8> = arena.alloc_layout(layout);
+        let buf = unsafe { slice_from_nonnull_mut(ptr, 24) };
 
         assert_eq!(buf.len(), 24);
         assert_eq!((buf.as_ptr() as usize) % align, 0, "align {align}");
@@ -180,7 +206,8 @@ fn test_alloc_layout_zero_size() {
     let arena = Arena::with_capacity(64, None);
     let layout = Layout::from_size_align(0, 8).unwrap();
 
-    let buf = arena.alloc_layout(layout);
+    let ptr: NonNull<u8> = arena.alloc_layout(layout);
+    let buf = unsafe { slice_from_nonnull(ptr, 0) };
     assert!(buf.is_empty());
 }
 
@@ -190,7 +217,8 @@ fn test_alloc_layout_exact_fit_uses_all_capacity() {
     let layout = Layout::from_size_align(8, 1).unwrap();
 
     assert!(arena.can_fit(layout.size(), layout.align()));
-    let buf = arena.alloc_layout(layout);
+    let ptr: NonNull<u8> = arena.alloc_layout(layout);
+    let buf = unsafe { slice_from_nonnull_mut(ptr, 8) };
     assert_eq!(buf.len(), 8);
 
     assert_eq!(arena.allocated_bytes(), 8);
@@ -216,22 +244,28 @@ fn test_alloc_layout_allocations_do_not_overlap() {
     let b = arena.alloc_layout(Layout::from_size_align(16, 8).unwrap());
     let c = arena.alloc_layout(Layout::from_size_align(16, 8).unwrap());
 
-    a.fill(0xAA);
-    b.fill(0xBB);
-    c.fill(0xCC);
+    unsafe {
+        let sa = slice_from_nonnull_mut(a, 16);
+        let sb = slice_from_nonnull_mut(b, 16);
+        let sc = slice_from_nonnull_mut(c, 16);
 
-    assert!(
-        a.iter()
-            .all(|&x| x == 0xAA)
-    );
-    assert!(
-        b.iter()
-            .all(|&x| x == 0xBB)
-    );
-    assert!(
-        c.iter()
-            .all(|&x| x == 0xCC)
-    );
+        sa.fill(0xAA);
+        sb.fill(0xBB);
+        sc.fill(0xCC);
+
+        assert!(
+            sa.iter()
+                .all(|&x| x == 0xAA)
+        );
+        assert!(
+            sb.iter()
+                .all(|&x| x == 0xBB)
+        );
+        assert!(
+            sc.iter()
+                .all(|&x| x == 0xCC)
+        );
+    }
 
     let (pa, pb, pc) = (a.as_ptr() as usize, b.as_ptr() as usize, c.as_ptr() as usize);
     assert!(pa + 16 <= pb);
@@ -242,18 +276,21 @@ fn test_alloc_layout_allocations_do_not_overlap() {
 fn test_alloc_layout_interleaved_with_typed_alloc() {
     let arena = Arena::with_capacity(512, None);
 
-    let x = arena.alloc(0xDEAD_BEEF_u32);
+    let x: NonNull<u32> = arena.alloc(0xDEAD_BEEF_u32);
     let raw = arena.alloc_layout(Layout::from_size_align(8, 8).unwrap());
-    let y = arena.alloc(77_u64);
+    let y: NonNull<u64> = arena.alloc(77_u64);
 
-    raw.fill(0x11);
+    unsafe {
+        let sraw = slice_from_nonnull_mut(raw, 8);
+        sraw.fill(0x11);
 
-    assert_eq!(*x, 0xDEAD_BEEF);
-    assert_eq!(*y, 77);
-    assert!(
-        raw.iter()
-            .all(|&b| b == 0x11)
-    );
+        assert_eq!(read_val(x), 0xDEAD_BEEF);
+        assert_eq!(read_val(y), 77);
+        assert!(
+            sraw.iter()
+                .all(|&b| b == 0x11)
+        );
+    }
 }
 
 #[test]
@@ -262,7 +299,8 @@ fn test_alloc_layout_high_alignment_64() {
     let _skew = arena.alloc(1_u8);
 
     let layout = Layout::from_size_align(64, 64).unwrap();
-    let buf = arena.alloc_layout(layout);
+    let ptr = arena.alloc_layout(layout);
+    let buf = unsafe { slice_from_nonnull_mut(ptr, 64) };
 
     assert_eq!(buf.len(), 64);
     assert_eq!((buf.as_ptr() as usize) % 64, 0);
@@ -274,7 +312,8 @@ fn test_alloc_layout_aligned_block_type_layout() {
     let _skew = arena.alloc(1_u8);
 
     let layout = Layout::new::<AlignedBlock>();
-    let buf = arena.alloc_layout(layout);
+    let ptr = arena.alloc_layout(layout);
+    let buf = unsafe { slice_from_nonnull_mut(ptr, layout.size()) };
 
     assert_eq!(buf.len(), layout.size());
     assert_eq!((buf.as_ptr() as usize) % layout.align(), 0);
@@ -285,29 +324,33 @@ fn test_alloc_layout_many_small_allocations_stay_distinct() {
     let arena = Arena::with_capacity(512, None);
     let layout = Layout::from_size_align(8, 8).unwrap();
 
-    let mut bufs: Vec<&mut [u8]> = (0..16)
+    let ptrs: Vec<NonNull<u8>> = (0..16)
         .map(|_| arena.alloc_layout(layout))
         .collect();
-    for (i, b) in bufs
-        .iter_mut()
-        .enumerate()
-    {
-        b.fill(i as u8);
-    }
-    for (i, b) in bufs
-        .iter()
-        .enumerate()
-    {
-        assert!(
-            b.iter()
-                .all(|&x| x == i as u8),
-            "buffer {i} corrupted"
-        );
+    unsafe {
+        for (i, &p) in ptrs
+            .iter()
+            .enumerate()
+        {
+            let b = slice_from_nonnull_mut(p, 8);
+            b.fill(i as u8);
+        }
+        for (i, &p) in ptrs
+            .iter()
+            .enumerate()
+        {
+            let b = slice_from_nonnull(p, 8);
+            assert!(
+                b.iter()
+                    .all(|&x| x == i as u8),
+                "buffer {i} corrupted"
+            );
+        }
     }
 
-    let mut starts: Vec<usize> = bufs
+    let mut starts: Vec<usize> = ptrs
         .iter()
-        .map(|b| b.as_ptr() as usize)
+        .map(|p| p.as_ptr() as usize)
         .collect();
     starts.sort_unstable();
     for w in starts.windows(2) {
@@ -325,8 +368,9 @@ fn test_alloc_layout_after_reset_reuses_memory() {
         .as_ptr() as usize;
     arena.reset();
     let second = arena.alloc_layout(layout);
+    let buf = unsafe { slice_from_nonnull_mut(second, 32) };
 
-    assert_eq!(second.len(), 32);
+    assert_eq!(buf.len(), 32);
     assert_eq!(second.as_ptr() as usize, first_ptr);
 }
 

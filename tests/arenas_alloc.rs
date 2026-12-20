@@ -7,6 +7,15 @@ use common::{
     Point,
 };
 
+// #[test]
+// fn test_smt() {
+//     let mut arena = Arenas::new();
+//     let n = arena.alloc::<i32>(10);
+//
+//     arena.reset();
+//     *n = 10;
+// }
+
 #[test]
 fn test_alloc_primitives_and_mutate() {
     let arenas = Arenas::new();
