@@ -9,9 +9,9 @@ use super::common::{
     Point,
 };
 use core_alloc::alloc::{
-    Layout,
     alloc,
     handle_alloc_error,
+    Layout,
 };
 
 use crate::Arena;

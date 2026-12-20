@@ -1,109 +1,157 @@
 use arenas_nostd::Arenas;
 use core::{
+    alloc::Layout,
+    cell::Cell,
     hint::black_box,
-    time::Duration,
 };
-use criterion::*;
+use criterion::{
+    criterion_group,
+    criterion_main,
+    BatchSize,
+    BenchmarkId,
+    Criterion,
+    Throughput,
+};
 
-#[derive(Default, Clone, Copy)]
-#[allow(dead_code)]
-struct Small(u8);
+#[repr(align(64))]
+#[derive(Clone, Copy)]
+struct CacheLine(u64, u64, u64, u64);
 
-#[derive(Default, Clone, Copy)]
-#[allow(dead_code)]
-struct Big([usize; 30]);
+fn bench_reset_reuse(c: &mut Criterion) {
+    let mut group = c.benchmark_group("ArenasResetReuse");
 
-const ALLOCATIONS: usize = 256;
-const SLICE_LEN: usize = 8;
-const ARRAY_LEN: usize = 8;
+    for count in [64_usize, 1_024, 16_384] {
+        group.throughput(Throughput::Elements(count as u64));
 
-fn alloc_values<T: Default>(n: usize, initial_cap: usize) {
-    let arenas = Arenas::with_capacity(initial_cap);
+        group.bench_with_input(BenchmarkId::from_parameter(count), &count, |b, &n| {
+            let mut arenas = Arenas::with_capacity(n * 8);
+            for i in 0..n {
+                *arenas.alloc(i as u64) = i as u64;
+            }
 
-    for _ in 0..n {
-        let val: &mut T = arenas.alloc(black_box(T::default()));
-        black_box(val);
+            b.iter(|| {
+                arenas.reset();
+                for i in 0..n {
+                    let slot = arenas.alloc(i as u64);
+                    *slot = black_box(i as u64);
+                    black_box(&*slot);
+                }
+            });
+        });
     }
+
+    group.finish();
 }
 
-fn alloc_slices<T: Default>(n: usize, slice_len: usize, initial_cap: usize) {
-    let arenas = Arenas::with_capacity(initial_cap);
+fn bench_slice_copy_vs_clone(c: &mut Criterion) {
+    let mut group = c.benchmark_group("ArenasSliceCopyVsClone");
 
-    for _ in 0..n {
-        let slice: &mut [T] = arenas.alloc_slice::<T>(black_box(slice_len));
-        for item in slice.iter_mut() {
-            *item = black_box(T::default());
-        }
-        black_box(slice);
+    for len in [8_usize, 256, 4_096] {
+        let src_copy: Vec<u64> = (0..len as u64).collect();
+        let src_clone: Vec<Cell<u64>> = (0..len as u64)
+            .map(Cell::new)
+            .collect();
+        group.throughput(Throughput::Bytes((len * size_of::<u64>()) as u64));
+
+        group.bench_with_input(BenchmarkId::new("copy", len), &src_copy, |b, src| {
+            let mut arenas = Arenas::with_capacity(src.len() * size_of::<u64>() * 2);
+            b.iter(|| {
+                arenas.reset();
+                let dst = arenas.alloc_slice_copy(black_box(src));
+                black_box(dst.as_ptr());
+            });
+        });
+
+        group.bench_with_input(BenchmarkId::new("clone", len), &src_clone, |b, src| {
+            let mut arenas = Arenas::with_capacity(src.len() * size_of::<Cell<u64>>() * 2);
+            b.iter(|| {
+                arenas.reset();
+                let dst = arenas.alloc_slice_clone(black_box(src));
+                black_box(dst.as_ptr());
+            });
+        });
     }
+
+    group.finish();
 }
 
-fn alloc_arrays<T: Default, const N: usize>(n: usize, initial_cap: usize) {
-    let arenas = Arenas::with_capacity(initial_cap);
+fn bench_alignment_churn(c: &mut Criterion) {
+    let mut group = c.benchmark_group("ArenasAlignmentChurn");
+    let layout_1 = Layout::from_size_align(1, 1).unwrap();
+    let iters = 4_096_usize;
 
-    for _ in 0..n {
-        let arr: &mut [T; N] = arenas.alloc(black_box(core::array::from_fn(|_| T::default())));
-        black_box(arr);
-    }
-}
-
-fn bench_arenas_lifecycle(c: &mut Criterion) {
-    let mut group = c.benchmark_group("ArenasLifecycle");
-    group.sample_size(10);
-    group.warm_up_time(Duration::from_millis(200));
-    group.measurement_time(Duration::from_millis(400));
-
-    group.throughput(Throughput::Elements(ALLOCATIONS as u64));
-    group.bench_function("small_grow", |b| {
-        b.iter(|| alloc_values::<Small>(ALLOCATIONS, 64));
-    });
-    group.bench_function("big_grow", |b| {
-        b.iter(|| alloc_values::<Big>(ALLOCATIONS, 512));
-    });
-
-    let slice_elems = (ALLOCATIONS * SLICE_LEN) as u64;
-    group.throughput(Throughput::Elements(slice_elems));
-    group.bench_function("small_slice_grow", |b| {
-        b.iter(|| alloc_slices::<Small>(ALLOCATIONS, SLICE_LEN, 128));
-    });
-    group.bench_function("big_slice_grow", |b| {
-        b.iter(|| alloc_slices::<Big>(ALLOCATIONS, SLICE_LEN, 4096));
-    });
-
-    let array_elems = (ALLOCATIONS * ARRAY_LEN) as u64;
-    group.throughput(Throughput::Elements(array_elems));
-    group.bench_function("small_array_grow", |b| {
-        b.iter(|| alloc_arrays::<Small, ARRAY_LEN>(ALLOCATIONS, 128));
-    });
-    group.bench_function("big_array_grow", |b| {
-        b.iter(|| alloc_arrays::<Big, ARRAY_LEN>(ALLOCATIONS, 4096));
+    group.bench_function("1b_then_64b", |b| {
+        let mut arenas = Arenas::with_capacity(iters * 128);
+        b.iter(|| {
+            arenas.reset();
+            for i in 0..iters {
+                let _pad = arenas.alloc_layout(layout_1);
+                let slot = arenas.alloc(CacheLine(i as u64, 1, 2, 3));
+                black_box(slot as *const _);
+            }
+        });
     });
 
     group.finish();
 }
 
-fn bench_prewarmed_arenas(c: &mut Criterion) {
-    let mut group = c.benchmark_group("PrewarmedArenas");
-    group.sample_size(10);
-    group.warm_up_time(Duration::from_millis(200));
-    group.measurement_time(Duration::from_millis(400));
+fn bench_multi_chunk_scan(c: &mut Criterion) {
+    let mut group = c.benchmark_group("ArenasMultiChunkScan");
 
-    group.throughput(Throughput::Elements(ALLOCATIONS as u64));
-    group.bench_function("big_batch", |b| {
-        let cap = ALLOCATIONS * core::mem::size_of::<Big>();
+    group.bench_function("8_chunks_mixed", |b| {
         b.iter_batched(
-            || Arenas::with_capacity(cap),
-            |arenas| {
-                for _ in 0..ALLOCATIONS {
-                    black_box(arenas.alloc(black_box(Big::default())));
+            || {
+                let arenas = Arenas::with_capacity(512);
+                for _ in 0..7 {
+                    let _ = arenas.alloc_slice::<u8>(512);
                 }
+                arenas
             },
-            BatchSize::NumIterations(1),
+            |arenas| {
+                for i in 0..256_u64 {
+                    let ptr = if i % 16 == 0 {
+                        arenas
+                            .alloc_slice::<u8>(1024)
+                            .as_mut_ptr()
+                    } else {
+                        (arenas.alloc(i) as *mut u64).cast::<u8>()
+                    };
+                    black_box(ptr);
+                }
+                black_box(arenas.chunk_count());
+            },
+            BatchSize::SmallInput,
         );
     });
 
     group.finish();
 }
 
-criterion_group!(benches, bench_arenas_lifecycle, bench_prewarmed_arenas);
+fn bench_oversized_alloc(c: &mut Criterion) {
+    let mut group = c.benchmark_group("ArenasOversizedAlloc");
+
+    for bytes in [64_usize * 1024, 1024 * 1024] {
+        group.throughput(Throughput::Bytes(bytes as u64));
+
+        group.bench_with_input(BenchmarkId::from_parameter(bytes), &bytes, |b, &sz| {
+            b.iter(|| {
+                let arenas = Arenas::with_capacity(256);
+                let buf = arenas.alloc_slice::<u8>(sz);
+                buf[0] = 1;
+                black_box(buf.as_ptr());
+            });
+        });
+    }
+
+    group.finish();
+}
+
+criterion_group!(
+    benches,
+    bench_reset_reuse,
+    bench_slice_copy_vs_clone,
+    bench_alignment_churn,
+    bench_multi_chunk_scan,
+    bench_oversized_alloc,
+);
 criterion_main!(benches);

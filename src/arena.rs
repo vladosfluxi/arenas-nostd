@@ -70,7 +70,7 @@ impl Arena {
 
     // ALLOCATION FUNCTIONS
     #[allow(clippy::mut_from_ref)]
-    pub fn alloc_slice<'a, T>(&'a self, count: usize) -> &'a mut [T] {
+    pub fn alloc_slice<'a, T>(&'a self, count: usize) -> NonNull<T> {
         let align = align_of::<T>();
         let size = size_of::<T>() * count;
         let offset = self
@@ -96,11 +96,11 @@ impl Arena {
         self.offset
             .set(new_offset);
 
-        unsafe { slice::from_raw_parts_mut(dest_ptr, count) }
+        unsafe { NonNull::new_unchecked(dest_ptr) }
     }
 
     #[allow(clippy::mut_from_ref)]
-    pub fn alloc<'a, T>(&'a self, value: T) -> &'a mut T {
+    pub fn alloc<'a, T>(&'a self, value: T) -> NonNull<T> {
         let size = size_of::<T>();
         let align = align_of::<T>();
         let offset = self
@@ -125,10 +125,10 @@ impl Arena {
         self.offset
             .set(new_offset);
 
-        unsafe { &mut *dest_ptr }
+        unsafe { NonNull::new_unchecked(dest_ptr) }
     }
 
-    pub fn alloc_layout<'a>(&'a self, layout: Layout) -> &'a mut [u8] {
+    pub fn alloc_layout<'a>(&'a self, layout: Layout) -> NonNull<u8> {
         let size = layout.size();
         let align = layout.align();
         let offset = self.get_offset();
@@ -148,16 +148,18 @@ impl Arena {
         self.offset
             .set(new_offset);
 
-        unsafe { slice::from_raw_parts_mut(dest_ptr, size) }
+        unsafe { NonNull::new_unchecked(dest_ptr) }
     }
 
     // RESET & DEALLOC FUNCTIONS
     pub fn dealloc(&mut self) {
-        // if self.cap == 0 {
-        //     self.offset
-        //         .set(0);
-        //     return;
-        // }
+        if self.cap == 0
+            || self
+                .ptr_buffer
+                .is_null()
+        {
+            return;
+        }
 
         unsafe {
             dealloc(
@@ -165,12 +167,12 @@ impl Arena {
                     .cast::<u8>(),
                 self.layout,
             );
+            self.cap = 0;
+            self.ptr_buffer = ptr::dangling_mut();
+            self.set_dirty();
+            self.offset
+                .set(0);
         }
-
-        // self.ptr_buffer = unsafe { NonNull::<u8>::dangling().as_ptr() };
-        // self.cap = 0;
-        // self.offset
-        //     .set(0);
     }
 
     pub fn reset(&mut self) {

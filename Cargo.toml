@@ -15,6 +15,7 @@ exclude = [
 [features]
 default = []
 boxed = []
+collections = []
 
 [dev-dependencies]
 criterion = "0.8.2"
