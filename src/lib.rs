@@ -204,7 +204,7 @@ impl Arenas {
         out
     }
 
-    pub fn alloc_layout<'a>(&'a self, layout: Layout) -> &'a mut u8 {
+    pub fn alloc_layout<'a>(&'a self, layout: Layout) -> NonNull<u8> {
         let size = layout.size();
         let align = layout.align();
 
@@ -225,12 +225,7 @@ impl Arenas {
 
             current.set_dirty();
         }
-        unsafe {
-            current
-                .alloc_layout(layout)
-                .cast::<u8>()
-                .as_mut()
-        }
+        unsafe { current.alloc_layout(layout) }
     }
 
     //
