@@ -181,6 +181,16 @@ impl Arenas {
         unsafe { current.alloc_layout(layout) }
     }
 
+    #[inline]
+    pub fn alloc_zeroed<'a>(&'a self, layout: Layout) -> NonNull<u8> {
+        let size = layout.size();
+        let p = self.alloc_layout(layout);
+        unsafe {
+            ptr::write_bytes(p.as_ptr(), 0, size);
+            p
+        }
+    }
+
     //
     // CHUNK SWITCHING FUNCTIONS
     //
