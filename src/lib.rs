@@ -100,28 +100,28 @@ impl Arenas {
         }
     }
 
-    // pub fn alloc_using_layout<'a, T>(&'a self, value: T) -> &'a mut T {
-    //     let size = size_of::<T>();
-    //     let align = align_of::<T>();
-    //     let layout = Layout::new::<T>();
-    //
-    //     let mut current = self.get_current();
-    //
-    //     if !current.can_fit(size, align) {
-    //         self.next_chunk(size, align);
-    //         current = self.get_current();
-    //         current.set_dirty();
-    //     }
-    //
-    //     unsafe {
-    //         let ptr = current
-    //             .alloc_layout(layout)
-    //             .cast::<T>()
-    //             .as_ptr();
-    //         ptr.write(value);
-    //         ptr.as_mut_unchecked()
-    //     }
-    // }
+    pub fn alloc_using_layout<'a, T>(&'a self, value: T) -> &'a mut T {
+        let size = size_of::<T>();
+        let align = align_of::<T>();
+        let layout = Layout::new::<T>();
+
+        let mut current = self.get_current();
+
+        if !current.can_fit(size, align) {
+            self.next_chunk(size, align);
+            current = self.get_current();
+            current.set_dirty();
+        }
+
+        unsafe {
+            let ptr = current
+                .alloc_layout(layout)
+                .cast::<T>()
+                .as_ptr();
+            ptr.write(value);
+            ptr.as_mut_unchecked()
+        }
+    }
 
     pub fn alloc_slice<'a, T>(&'a self, count: usize) -> &'a mut [T] {
         let mut current = self.get_current();
@@ -146,12 +146,31 @@ impl Arenas {
         }
     }
 
-    // pub fn alloc_slice_using_layout<'a, T>(&'a self, count: usize) -> &'a mut [T] {
-    //     let size = size_of::<T>().saturating_mul(count);
-    //     let align = align_of::<T>();
-    //     let mut current = self.get_current();
-    //     todo!()
-    // }
+    pub fn alloc_slice_using_layout<'a, T>(&'a self, count: usize) -> &'a mut [T] {
+        let size = size_of::<T>().saturating_mul(count);
+        let align = align_of::<T>();
+        let mut current = self.get_current();
+
+        if !current.can_fit(size, align) {
+            self.next_chunk(size, align);
+            current = self.get_current();
+            current.set_dirty();
+        }
+
+        let layout = Layout::array::<T>(count).unwrap();
+
+        let ptr = current.alloc_layout(layout);
+
+        unsafe {
+            ptr::write_bytes(ptr.as_ptr(), 0, size);
+
+            slice::from_raw_parts_mut(
+                ptr.as_ptr()
+                    .cast::<T>(),
+                count,
+            )
+        }
+    }
 
     pub fn alloc_slice_clone<'a, T: Clone>(&'a self, val: &[T]) -> &'a mut [T] {
         let size = mem::size_of::<T>().saturating_mul(val.len());

@@ -6,15 +6,15 @@ use common::{
     AlignedItem,
     Point,
 };
-
-// #[test]
-// fn test_smt() {
-//     let mut arena = Arenas::new();
-//     let n = arena.alloc::<i32>(10);
-//
-//     arena.reset();
-//     *n = 10;
-// }
+use core::{
+    alloc::Layout,
+    cell::Cell,
+    mem::{
+        align_of,
+        size_of,
+    },
+    ptr,
+};
 
 #[test]
 fn test_alloc_primitives_and_mutate() {
@@ -65,7 +65,7 @@ fn test_alloc_struct_and_compare() {
 
 #[test]
 fn test_alloc_grows_across_chunks() {
-    let arenas = Arenas::with_capacity(core::mem::size_of::<Point>());
+    let arenas = Arenas::with_capacity(size_of::<Point>());
 
     let first = arenas.alloc(Point {
         x: 1,
@@ -173,7 +173,7 @@ fn test_alloc_slice_alignment_after_unaligned_alloc() {
 
     let slice: &mut [AlignedBlock] = arenas.alloc_slice::<AlignedBlock>(2);
     assert_eq!(slice.len(), 2);
-    assert_eq!((slice.as_ptr() as usize) % core::mem::align_of::<AlignedBlock>(), 0);
+    assert_eq!((slice.as_ptr() as usize) % align_of::<AlignedBlock>(), 0);
 
     slice[0] = AlignedBlock([1; 24]);
     slice[1] = AlignedBlock([2; 24]);
@@ -266,7 +266,7 @@ fn test_alloc_array_alignment_after_unaligned_alloc() {
 
     let arr: &mut [AlignedItem; 3] = arenas.alloc([AlignedItem(1), AlignedItem(2), AlignedItem(3)]);
 
-    assert_eq!((arr.as_ptr() as usize) % core::mem::align_of::<AlignedItem>(), 0);
+    assert_eq!((arr.as_ptr() as usize) % align_of::<AlignedItem>(), 0);
     assert_eq!(*arr, [AlignedItem(1), AlignedItem(2), AlignedItem(3)]);
 }
 
