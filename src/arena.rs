@@ -2,9 +2,9 @@ extern crate alloc as core_alloc;
 
 use core::ptr::{
     self,
-    NonNull,
     write,
     write_bytes,
+    NonNull,
 };
 
 use core::marker::PhantomData;
@@ -20,11 +20,11 @@ use core::slice;
 
 use core::mem::MaybeUninit;
 use core_alloc::alloc::{
-    Layout,
-    LayoutError,
     alloc,
     dealloc,
     handle_alloc_error,
+    Layout,
+    LayoutError,
 };
 
 pub(crate) struct Arena {
@@ -69,60 +69,6 @@ impl Arena {
     }
 
     // ALLOCATION FUNCTIONS
-    #[allow(clippy::mut_from_ref)]
-    pub fn alloc_slice<'a, T>(&'a self, count: usize) -> NonNull<T> {
-        let align = align_of::<T>();
-        let size = size_of::<T>() * count;
-        let offset = self
-            .offset
-            .get();
-
-        let total_needed = self.calc_needed_cap(size, align);
-        let dest_addr = self.calc_dest_addr(size, align);
-
-        let dest_ptr = self
-            .ptr_buffer
-            .with_addr(dest_addr)
-            .cast::<T>();
-
-        let new_offset = offset
-            .checked_add(total_needed)
-            .expect("Arena offset overflow");
-
-        self.offset
-            .set(new_offset);
-
-        unsafe { NonNull::new_unchecked(dest_ptr) }
-    }
-
-    #[allow(clippy::mut_from_ref)]
-    pub fn alloc<'a, T>(&'a self, value: T) -> NonNull<T> {
-        let size = size_of::<T>();
-        let align = align_of::<T>();
-        let offset = self
-            .offset
-            .get();
-        let total_needed = self.calc_needed_cap(size, align);
-        let dest_addr = self.calc_dest_addr(size, align);
-
-        let dest_ptr = self
-            .ptr_buffer
-            .with_addr(dest_addr)
-            .cast::<T>();
-
-        let new_offset = offset
-            .checked_add(total_needed)
-            .expect("Arena offset overflow");
-
-        unsafe {
-            ptr::write(dest_ptr, value);
-        }
-
-        self.offset
-            .set(new_offset);
-
-        unsafe { NonNull::new_unchecked(dest_ptr) }
-    }
 
     pub fn alloc_layout<'a>(&'a self, layout: Layout) -> NonNull<u8> {
         let size = layout.size();
