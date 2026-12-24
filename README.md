@@ -97,7 +97,6 @@ A `Box` borrows the arena, so `reset` can't be called while one is alive. Droppi
 | `alloc(value)` | Moves one value into the arena |
 | `alloc_slice_copy(&slice)` | Copies a slice of `Copy` items |
 | `alloc_slice_clone(&slice)` | Clones a slice item by item |
-| `alloc_slice::<T>(count)` | Reserves an **uninitialised** slice (see Safety) |
 | `alloc_layout(layout)` | Reserves uninitialised bytes |
 
 ### Managing and inspecting
@@ -140,7 +139,4 @@ arenas.reset(); // fine
 ## ⚠️ Safety and limitations
 
 - **Destructors only run for values in a `Box`.** Anything stored with `alloc` or the slice methods is never dropped, so types such as `String` or `Vec` leak their heap memory.
-- **`alloc_slice` is currently unsound.** It returns uninitialised memory as `&mut [T]`, and huge counts can overflow in release builds. Prefer `alloc_slice_copy` or `alloc_slice_clone`.
-- **Zero capacity is not supported.** `with_capacity(0)` causes undefined behaviour.
-- **`first`, `current` and `next_cap` are public** but internal. Do not modify them.
 - **`into_raw` and `from_raw` bypass the borrow checker.** Don't use a raw pointer after `reset`.
