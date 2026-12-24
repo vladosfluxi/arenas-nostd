@@ -84,13 +84,7 @@ impl Arenas {
         let align = align_of::<T>();
         let layout = Layout::new::<T>();
 
-        let mut current = self.get_current();
-
-        if !current.can_fit(size, align) {
-            self.next_chunk(size, align);
-            current = self.get_current();
-            current.set_dirty();
-        }
+        let mut current = self.ensure_current(size, align);
 
         unsafe {
             let ptr = current
@@ -106,13 +100,8 @@ impl Arenas {
     pub fn alloc_slice_clone<'a, T: Clone>(&'a self, arr: &[T]) -> &'a mut [T] {
         let size = size_of::<T>().saturating_mul(arr.len());
         let align = align_of::<T>();
-        let mut current = self.get_current();
 
-        if !current.can_fit(size, align) {
-            self.next_chunk(size, align);
-            current = self.get_current();
-            current.set_dirty();
-        }
+        let current = self.ensure_current(size, align);
 
         let layout = Layout::array::<T>(arr.len()).unwrap();
 
@@ -142,13 +131,7 @@ impl Arenas {
         let size = mem::size_of::<T>().saturating_mul(val.len());
         let align = mem::align_of::<T>();
 
-        let mut current = self.get_current();
-
-        if !current.can_fit(size, align) {
-            self.next_chunk(size, align);
-            current = self.get_current();
-            current.set_dirty();
-        }
+        let current = self.ensure_current(size, align);
 
         let layout = Layout::array::<T>(val.len()).unwrap();
 
@@ -169,15 +152,8 @@ impl Arenas {
         let size = layout.size();
         let align = layout.align();
 
-        let mut current = self.get_current();
+        let current = self.ensure_current(size, align);
 
-        if !current.can_fit(size, align) {
-            self.next_chunk(size, align);
-
-            current = self.get_current();
-
-            current.set_dirty();
-        }
         unsafe { current.alloc_layout(layout) }
     }
 
@@ -402,6 +378,19 @@ impl Arenas {
     fn calculate_next_chunk_size(cap: usize, size: usize, align: usize) -> usize {
         let worst_case = (align.saturating_sub(1)).saturating_add(size);
         cap.max(worst_case)
+    }
+
+    #[inline]
+    fn ensure_current(&self, size: usize, align: usize) -> &Arena {
+        if !self
+            .get_current()
+            .can_fit(size, align)
+        {
+            self.next_chunk(size, align);
+            self.get_current()
+        } else {
+            self.get_current()
+        }
     }
 }
 
