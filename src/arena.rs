@@ -2,9 +2,9 @@ extern crate alloc as core_alloc;
 
 use core::ptr::{
     self,
+    NonNull,
     write,
     write_bytes,
-    NonNull,
 };
 
 use core::marker::PhantomData;
@@ -20,11 +20,11 @@ use core::slice;
 
 use core::mem::MaybeUninit;
 use core_alloc::alloc::{
+    Layout,
+    LayoutError,
     alloc,
     dealloc,
     handle_alloc_error,
-    Layout,
-    LayoutError,
 };
 
 pub(crate) struct Arena {
@@ -70,6 +70,7 @@ impl Arena {
 
     // ALLOCATION FUNCTIONS
 
+    #[inline]
     pub fn alloc_layout<'a>(&'a self, layout: Layout) -> NonNull<u8> {
         let size = layout.size();
         let align = layout.align();
@@ -94,6 +95,7 @@ impl Arena {
     }
 
     // RESET & DEALLOC FUNCTIONS
+    #[inline]
     pub fn dealloc(&mut self) {
         if self.cap == 0
             || self
@@ -116,7 +118,7 @@ impl Arena {
                 .set(0);
         }
     }
-
+    #[inline]
     pub fn reset(&mut self) {
         self.offset
             .set(0);
@@ -142,7 +144,7 @@ impl Arena {
         self.dirty
             .get()
     }
-
+    #[inline]
     pub fn calc_needed_cap(&self, size: usize, align: usize) -> usize {
         let offset = self.get_offset();
 
@@ -156,7 +158,7 @@ impl Arena {
 
         padding + size
     }
-
+    #[inline]
     fn calc_dest_addr(&self, size: usize, align: usize) -> usize {
         let offset = self.get_offset();
 
@@ -172,10 +174,11 @@ impl Arena {
     }
 
     // USER HELPER FUNCTIONS
+    #[inline]
     pub fn get_capacity(&self) -> usize {
         self.cap
     }
-
+    #[inline]
     pub fn get_offset(&self) -> usize {
         self.offset
             .get()

@@ -78,19 +78,13 @@ impl Arenas {
     //
     // ALLOCATION FUNCTIONS
     //
-
+    #[inline]
     pub fn alloc<'a, T>(&'a self, value: T) -> &'a mut T {
         let size = size_of::<T>();
         let align = align_of::<T>();
         let layout = Layout::new::<T>();
 
-        let mut current = self.get_current();
-
-        if !current.can_fit(size, align) {
-            self.next_chunk(size, align);
-            current = self.get_current();
-            current.set_dirty();
-        }
+        let mut current = self.ensure_current(size, align);
 
         unsafe {
             let ptr = current
@@ -102,42 +96,12 @@ impl Arenas {
         }
     }
 
-    pub fn alloc_slice<'a, T>(&'a self, count: usize) -> &'a mut [T] {
-        let size = size_of::<T>().saturating_mul(count);
-        let align = align_of::<T>();
-        let mut current = self.get_current();
-
-        if !current.can_fit(size, align) {
-            self.next_chunk(size, align);
-            current = self.get_current();
-            current.set_dirty();
-        }
-
-        let layout = Layout::array::<T>(count).unwrap();
-
-        let ptr = current.alloc_layout(layout);
-
-        unsafe {
-            ptr::write_bytes(ptr.as_ptr(), 0, size);
-
-            slice::from_raw_parts_mut(
-                ptr.as_ptr()
-                    .cast::<T>(),
-                count,
-            )
-        }
-    }
-
+    #[inline]
     pub fn alloc_slice_clone<'a, T: Clone>(&'a self, arr: &[T]) -> &'a mut [T] {
         let size = size_of::<T>().saturating_mul(arr.len());
         let align = align_of::<T>();
-        let mut current = self.get_current();
 
-        if !current.can_fit(size, align) {
-            self.next_chunk(size, align);
-            current = self.get_current();
-            current.set_dirty();
-        }
+        let current = self.ensure_current(size, align);
 
         let layout = Layout::array::<T>(arr.len()).unwrap();
 
@@ -162,18 +126,12 @@ impl Arenas {
             )
         }
     }
-
+    #[inline]
     pub fn alloc_slice_copy<'a, T: Copy>(&'a self, val: &[T]) -> &'a mut [T] {
         let size = mem::size_of::<T>().saturating_mul(val.len());
         let align = mem::align_of::<T>();
 
-        let mut current = self.get_current();
-
-        if !current.can_fit(size, align) {
-            self.next_chunk(size, align);
-            current = self.get_current();
-            current.set_dirty();
-        }
+        let current = self.ensure_current(size, align);
 
         let layout = Layout::array::<T>(val.len()).unwrap();
 
@@ -189,20 +147,24 @@ impl Arenas {
         out
     }
 
+    #[inline]
     pub fn alloc_layout<'a>(&'a self, layout: Layout) -> NonNull<u8> {
         let size = layout.size();
         let align = layout.align();
 
-        let mut current = self.get_current();
+        let current = self.ensure_current(size, align);
 
-        if !current.can_fit(size, align) {
-            self.next_chunk(size, align);
-
-            current = self.get_current();
-
-            current.set_dirty();
-        }
         unsafe { current.alloc_layout(layout) }
+    }
+
+    #[inline]
+    pub fn alloc_zeroed<'a>(&'a self, layout: Layout) -> NonNull<u8> {
+        let size = layout.size();
+        let p = self.alloc_layout(layout);
+        unsafe {
+            ptr::write_bytes(p.as_ptr(), 0, size);
+            p
+        }
     }
 
     //
@@ -286,7 +248,7 @@ impl Arenas {
         self.next_cap
             .set(capacity.saturating_mul(2));
     }
-
+    #[inline]
     fn get_current(&self) -> &Arena {
         unsafe {
             self.current
@@ -412,9 +374,23 @@ impl Arenas {
     //
     // HELPER FUNCTIONS
     //
+    #[inline]
     fn calculate_next_chunk_size(cap: usize, size: usize, align: usize) -> usize {
         let worst_case = (align.saturating_sub(1)).saturating_add(size);
         cap.max(worst_case)
+    }
+
+    #[inline]
+    fn ensure_current(&self, size: usize, align: usize) -> &Arena {
+        if !self
+            .get_current()
+            .can_fit(size, align)
+        {
+            self.next_chunk(size, align);
+            self.get_current()
+        } else {
+            self.get_current()
+        }
     }
 }
 

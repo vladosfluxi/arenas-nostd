@@ -97,13 +97,15 @@ fn bench_alignment_churn(c: &mut Criterion) {
 
 fn bench_multi_chunk_scan(c: &mut Criterion) {
     let mut group = c.benchmark_group("ArenasMultiChunkScan");
+    let layout_512 = Layout::from_size_align(512, 1).unwrap();
+    let layout_1024 = Layout::from_size_align(1024, 1).unwrap();
 
     group.bench_function("8_chunks_mixed", |b| {
         b.iter_batched(
             || {
                 let arenas = Arenas::with_capacity(512);
                 for _ in 0..7 {
-                    let _ = arenas.alloc_slice::<u8>(512);
+                    let _ = arenas.alloc_layout(layout_512);
                 }
                 arenas
             },
@@ -111,8 +113,8 @@ fn bench_multi_chunk_scan(c: &mut Criterion) {
                 for i in 0..256_u64 {
                     let ptr = if i % 16 == 0 {
                         arenas
-                            .alloc_slice::<u8>(1024)
-                            .as_mut_ptr()
+                            .alloc_layout(layout_1024)
+                            .as_ptr()
                     } else {
                         (arenas.alloc(i) as *mut u64).cast::<u8>()
                     };
@@ -132,13 +134,16 @@ fn bench_oversized_alloc(c: &mut Criterion) {
 
     for bytes in [64_usize * 1024, 1024 * 1024] {
         group.throughput(Throughput::Bytes(bytes as u64));
+        let layout = Layout::from_size_align(bytes, 1).unwrap();
 
-        group.bench_with_input(BenchmarkId::from_parameter(bytes), &bytes, |b, &sz| {
+        group.bench_with_input(BenchmarkId::from_parameter(bytes), &layout, |b, &layout| {
             b.iter(|| {
                 let arenas = Arenas::with_capacity(256);
-                let buf = arenas.alloc_slice::<u8>(sz);
-                buf[0] = 1;
-                black_box(buf.as_ptr());
+                let buf = arenas
+                    .alloc_layout(layout)
+                    .as_ptr();
+                unsafe { *buf = 1 };
+                black_box(buf);
             });
         });
     }
